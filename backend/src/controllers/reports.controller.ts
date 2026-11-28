@@ -123,7 +123,8 @@ export async function createReport(req: Request, res: Response) {
   }
 }
 
-// Mengambil laporan sesuai hak akses pengguna.
+
+ // Mengambil laporan sesuai hak akses pengguna dengan pagination.
 export async function getReports(req: Request, res: Response) {
   try {
     const authenticatedReq = req as AuthenticatedRequest;
@@ -135,39 +136,71 @@ export async function getReports(req: Request, res: Response) {
       });
     }
 
-    let result;
+    // Mengambil parameter pagination dari query.
+    const page = Number(req.query.page ?? 1);
+    const limit = Number(req.query.limit ?? 10);
+
+    if (
+      !Number.isInteger(page) ||
+      page < 1 ||
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > 100
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Parameter page atau limit tidak valid. page minimal 1 dan limit antara 1 sampai 100."
+      });
+    }
+
+    const offset = (page - 1) * limit;
+
+    let whereClause = "";
+    let queryParams: any[] = [];
 
     if (authenticatedReq.user.role === "warga") {
-      result = await pool.query(
-        `SELECT r.*, c.name AS category_name
-         FROM public.reports r
-         LEFT JOIN public.categories c ON c.id = r.category_id
-         WHERE r.user_id = $1
-         ORDER BY r.created_at DESC`,
-        [authenticatedReq.user.id]
-      );
+      whereClause = "WHERE r.user_id = $1";
+      queryParams = [authenticatedReq.user.id];
     } else if (authenticatedReq.user.role === "petugas") {
-      result = await pool.query(
-        `SELECT r.*, c.name AS category_name
-         FROM public.reports r
-         LEFT JOIN public.categories c ON c.id = r.category_id
-         WHERE r.assigned_to = $1
-         ORDER BY r.created_at DESC`,
-        [authenticatedReq.user.id]
-      );
+      whereClause = "WHERE r.assigned_to = $1";
+      queryParams = [authenticatedReq.user.id];
     } else if (authenticatedReq.user.role === "admin") {
-      result = await pool.query(
-        `SELECT r.*, c.name AS category_name
-         FROM public.reports r
-         LEFT JOIN public.categories c ON c.id = r.category_id
-         ORDER BY r.created_at DESC`
-      );
+      whereClause = "";
+      queryParams = [];
     } else {
       return res.status(403).json({
         success: false,
         message: "Tidak memiliki akses"
       });
     }
+
+    // Menghitung total laporan sesuai hak akses pengguna.
+    const countResult = await pool.query(
+      `SELECT COUNT(*) AS total
+       FROM public.reports r
+       ${whereClause}`,
+      queryParams
+    );
+
+    const total = Number(countResult.rows[0].total);
+    const totalPages = Math.ceil(total / limit);
+
+    // Mengambil data laporan sesuai halaman.
+    const dataParams = [...queryParams, limit, offset];
+
+    const limitParam = queryParams.length + 1;
+    const offsetParam = queryParams.length + 2;
+
+    const result = await pool.query(
+      `SELECT r.*, c.name AS category_name
+       FROM public.reports r
+       LEFT JOIN public.categories c ON c.id = r.category_id
+       ${whereClause}
+       ORDER BY r.created_at DESC
+       LIMIT $${limitParam}
+       OFFSET $${offsetParam}`,
+      dataParams
+    );
 
     // Membuat signed URL untuk setiap foto laporan.
     const reportsWithPhotoUrls = await Promise.all(
@@ -182,7 +215,13 @@ export async function getReports(req: Request, res: Response) {
     return res.status(200).json({
       success: true,
       message: "Data laporan berhasil diambil",
-      data: reportsWithPhotoUrls
+      data: reportsWithPhotoUrls,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages
+      }
     });
   } catch (error) {
     console.error("GET REPORTS ERROR:", error);
@@ -193,6 +232,7 @@ export async function getReports(req: Request, res: Response) {
     });
   }
 }
+
 
 // Mengambil detail laporan sesuai hak akses pengguna.
 export async function getReportById(req: Request, res: Response) {
