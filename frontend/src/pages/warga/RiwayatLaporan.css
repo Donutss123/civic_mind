@@ -408,6 +408,7 @@
   line-height: 1.6;
 }
 
+/* Footer */
 .history-footer {
   padding: 23px 42px 0;
   display: flex;
@@ -420,6 +421,80 @@
 
 .history-footer svg {
   color: #07834f;
+}
+
+/* Pagination */
+.history-pagination {
+  margin-top: 22px;
+  padding-top: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-top: 1px solid #edf2ee;
+}
+
+.history-pagination > span {
+  color: #718278;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.history-pagination-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.history-pagination-actions button {
+  min-height: 38px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid #d7e8dd;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #087c4d;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease,
+    transform 0.2s ease;
+}
+
+.history-pagination-actions button:hover:not(:disabled) {
+  border-color: #07834f;
+  background: #e8f7ed;
+  color: #056b45;
+  transform: translateY(-1px);
+}
+
+.history-pagination-actions button:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.history-pagination-actions button:focus-visible {
+  outline: 3px solid rgba(7, 131, 79, 0.2);
+  outline-offset: 2px;
+}
+
+.history-pagination-actions button:disabled {
+  border-color: #e7eee9;
+  background: #f7f9f7;
+  color: #aab7ae;
+  cursor: not-allowed;
+  opacity: 0.8;
+}
+
+.history-pagination-actions button svg {
+  width: 16px;
+  height: 16px;
 }
 
 /* Tablet */
@@ -546,6 +621,32 @@
   .history-footer {
     padding: 22px 12px;
     font-size: 9px;
+  }
+
+  /* Pagination mobile */
+  .history-pagination {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 17px;
+    padding-top: 15px;
+  }
+
+  .history-pagination > span {
+    font-size: 10px;
+  }
+
+  .history-pagination-actions {
+    width: 100%;
+    gap: 8px;
+  }
+
+  .history-pagination-actions button {
+    flex: 1;
+    min-width: 0;
+    min-height: 40px;
+    padding: 0 9px;
+    font-size: 10px;
   }
 }
 
@@ -767,6 +868,14 @@
     padding-left: 12px;
     text-align: center;
   }
+
+  .history-pagination {
+    width: 100%;
+  }
+
+  .history-pagination-actions {
+    width: 100%;
+  }
 }
 
 /* Ponsel sangat kecil */
@@ -795,6 +904,12 @@
 
   .history-report-arrow {
     display: none;
+  }
+
+  .history-pagination-actions button {
+    gap: 4px;
+    padding: 0 6px;
+    font-size: 9px;
   }
 }
 
