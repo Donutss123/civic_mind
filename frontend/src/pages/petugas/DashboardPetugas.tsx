@@ -1,3 +1,4 @@
+
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
@@ -32,7 +33,6 @@ import './DashboardPetugas.css'
 
 const ITEMS_PER_PAGE = 5
 
-// Mengubah status backend menjadi label yang mudah dipahami petugas.
 function getStatusLabel(status: string) {
   switch (status) {
     case 'BARU':
@@ -52,7 +52,6 @@ function getStatusLabel(status: string) {
   }
 }
 
-// Mengubah status menjadi class CSS.
 function getStatusClass(status: string) {
   switch (status) {
     case 'BARU':
@@ -69,7 +68,6 @@ function getStatusClass(status: string) {
   }
 }
 
-// Mengubah tanggal menjadi format Indonesia.
 function formatDate(date: string) {
   const parsedDate = new Date(date)
 
@@ -84,13 +82,11 @@ function formatDate(date: string) {
   })
 }
 
-// Mengambil nilai waktu yang aman untuk pengurutan.
 function getTimestamp(date: string) {
   const timestamp = new Date(date).getTime()
   return Number.isNaN(timestamp) ? 0 : timestamp
 }
 
-// Komponen kartu statistik.
 function StatCard({
   title,
   value,
@@ -136,7 +132,6 @@ function DashboardPetugas() {
   const [errorMessage, setErrorMessage] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
 
-  // Mengambil data pengguna yang sedang login.
   useEffect(() => {
     let isMounted = true
 
@@ -178,7 +173,6 @@ function DashboardPetugas() {
     }
   }, [navigate])
 
-  // Mengambil laporan sesuai halaman dan statistik keseluruhan.
   const fetchDashboardData = async (page = currentPage) => {
     setIsLoading(true)
     setErrorMessage('')
@@ -221,12 +215,10 @@ function DashboardPetugas() {
     }
   }
 
-  // Muat ulang data setiap kali halaman berubah.
   useEffect(() => {
     void fetchDashboardData(currentPage)
   }, [currentPage])
 
-  // Menjaga halaman tetap valid jika jumlah laporan berubah.
   useEffect(() => {
     const lastPage = pagination.totalPages
 
@@ -235,14 +227,12 @@ function DashboardPetugas() {
     }
   }, [currentPage, pagination.totalPages])
 
-  // Mengurutkan laporan pada halaman yang sedang ditampilkan.
   const sortedReports = useMemo(() => {
     return [...reports].sort(
       (a, b) => getTimestamp(b.created_at) - getTimestamp(a.created_at),
     )
   }, [reports])
 
-  // Statistik berasal dari keseluruhan data backend, bukan halaman aktif.
   const totalReports = statistics?.summary.total ?? 0
   const waitingReports = statistics?.summary.ditugaskan ?? 0
   const processingReports = statistics?.summary.ditangani ?? 0
@@ -252,7 +242,6 @@ function DashboardPetugas() {
   const hasPreviousPage = currentPage > 1
   const hasNextPage = currentPage < totalPages
 
-  // Memperbarui status laporan yang ditugaskan.
   const handleUpdateStatus = async (
     reportId: string,
     status: 'DITANGANI' | 'SELESAI',
@@ -282,7 +271,6 @@ function DashboardPetugas() {
     }
   }
 
-  // Berpindah halaman.
   const handlePreviousPage = () => {
     if (hasPreviousPage && !isLoading) {
       setCurrentPage((previous) => previous - 1)
@@ -295,7 +283,6 @@ function DashboardPetugas() {
     }
   }
 
-  // Mengakhiri sesi petugas.
   const handleLogout = () => {
     clearSession()
     navigate('/login', { replace: true })
@@ -566,11 +553,15 @@ function DashboardPetugas() {
                             Tugas selesai
                           </span>
                         )}
-                      </div>
-                    </div>
 
-                    <div className="admin-report-arrow">
-                      <ArrowUpRight size={19} />
+                        <Link
+                          to={`/petugas/laporan/${report.id}`}
+                          className="petugas-detail-link"
+                        >
+                          Lihat Detail
+                          <ArrowUpRight size={15} />
+                        </Link>
+                      </div>
                     </div>
                   </article>
                 ))

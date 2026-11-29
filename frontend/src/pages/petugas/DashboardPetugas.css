@@ -202,3 +202,33 @@
     font-size: 9px;
   }
 }
+
+
+.petugas-detail-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid #cbd5cf;
+  border-radius: 8px;
+  color: #07834f;
+  background: #ffffff;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: 0.2s;
+}
+
+.petugas-detail-link:hover {
+  border-color: #07834f;
+  background: #e8f7ed;
+}
+
+@media (max-width: 420px) {
+  .petugas-detail-link {
+    min-height: 35px;
+  }
+}

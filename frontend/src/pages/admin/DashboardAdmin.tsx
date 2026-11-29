@@ -150,11 +150,9 @@ function DashboardAdmin() {
 
   const [user, setUser] = useState<AuthUser | null>(null)
 
-  // Data antrean tindakan dan laporan terbaru dipisah.
   const [actionReports, setActionReports] = useState<ReportData[]>([])
   const [recentReports, setRecentReports] = useState<ReportData[]>([])
 
-  // Pagination masing-masing daftar memiliki state sendiri.
   const [actionPage, setActionPage] = useState(1)
   const [recentPage, setRecentPage] = useState(1)
 
@@ -184,7 +182,6 @@ function DashboardAdmin() {
     Record<string, string>
   >({})
 
-  // Memuat data umum dashboard.
   const fetchBaseData = async () => {
     const results = await Promise.allSettled([
       getCurrentUser(),
@@ -252,7 +249,6 @@ function DashboardAdmin() {
     }
   }
 
-  // Mengambil halaman antrean secara independen.
   const fetchActionReports = async () => {
     setIsActionLoading(true)
 
@@ -276,7 +272,6 @@ function DashboardAdmin() {
     }
   }
 
-  // Mengambil halaman laporan terbaru secara independen.
   const fetchRecentReports = async () => {
     setIsRecentLoading(true)
 
@@ -304,12 +299,10 @@ function DashboardAdmin() {
     void fetchBaseData()
   }, [])
 
-  // Perubahan halaman antrean hanya memuat antrean.
   useEffect(() => {
     void fetchActionReports()
   }, [actionPage])
 
-  // Perubahan halaman terbaru hanya memuat daftar terbaru.
   useEffect(() => {
     void fetchRecentReports()
   }, [recentPage])
@@ -418,7 +411,6 @@ function DashboardAdmin() {
     return officer?.name || `Petugas #${assignedTo}`
   }
 
-  // Pindah halaman antrean tanpa mengubah halaman laporan terbaru.
   const handleActionPageChange = (page: number) => {
     if (
       page < 1 ||
@@ -433,7 +425,6 @@ function DashboardAdmin() {
     setRejectionReason('')
   }
 
-  // Pindah halaman laporan terbaru tanpa mengubah antrean.
   const handleRecentPageChange = (page: number) => {
     if (
       page < 1 ||
@@ -446,7 +437,6 @@ function DashboardAdmin() {
     setRecentPage(page)
   }
 
-  // Memuat ulang kedua daftar setelah aksi admin.
   const refreshReportLists = async () => {
     await Promise.all([
       fetchActionReports(),
@@ -542,7 +532,7 @@ function DashboardAdmin() {
       setErrorMessage(
         error instanceof Error
           ? error.message
-          : 'Gagal menugaskan petugas.'
+          : 'Gagal menugaskan laporan.'
       )
     } finally {
       setIsSaving(false)
@@ -833,7 +823,6 @@ function DashboardAdmin() {
             </article>
           </section>
 
-          {/* PAGINATION PERTAMA: ANTREAN TINDAKAN ADMIN */}
           <section
             className="admin-panel admin-action-panel"
             id="antrean-admin"
@@ -1069,7 +1058,6 @@ function DashboardAdmin() {
             )}
           </section>
 
-          {/* PAGINATION KEDUA: LAPORAN TERBARU */}
           <section
             className="admin-panel admin-recent-panel"
             id="laporan-terbaru"
@@ -1135,9 +1123,14 @@ function DashboardAdmin() {
                       )}
                     </div>
 
-                    <div className="admin-report-arrow">
+                    <Link
+                      to={`/admin/laporan/${report.id}`}
+                      className="admin-report-arrow"
+                      aria-label={`Lihat detail laporan ${report.id}`}
+                      title="Lihat detail laporan"
+                    >
                       <ArrowUpRight size={19} />
-                    </div>
+                    </Link>
                   </article>
                 ))
               )}

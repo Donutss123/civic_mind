@@ -14,20 +14,24 @@ import {
   Wrench,
   XCircle,
   Image as ImageIcon,
+  RefreshCw,
+  UserRound,
 } from 'lucide-react'
+
 import {
   getReportById,
+  getPetugas,
+  updateReportStatus,
+  assignReport,
   type ReportData,
+  type Petugas,
+  type ReportStatus,
 } from '../../services/report'
+
+import { getStoredUser } from '../../services/auth'
 import './DetailLaporan.css'
 
-type ReportStatus =
-  | 'BARU'
-  | 'TERVERIFIKASI'
-  | 'DITUGASKAN'
-  | 'DITANGANI'
-  | 'SELESAI'
-  | 'DITOLAK'
+type UserRole = 'warga' | 'admin' | 'petugas'
 
 const progressSteps = [
   {
@@ -63,75 +67,111 @@ const progressSteps = [
 ]
 
 function getStatusLabel(status: ReportStatus): string {
-  switch (status) {
-    case 'BARU':
-      return 'Menunggu Verifikasi'
-    case 'TERVERIFIKASI':
-      return 'Terverifikasi'
-    case 'DITUGASKAN':
-      return 'Menunggu Petugas'
-    case 'DITANGANI':
-      return 'Sedang Ditangani'
-    case 'SELESAI':
-      return 'Selesai'
-    case 'DITOLAK':
-      return 'Ditolak'
+  const labels: Record<ReportStatus, string> = {
+    BARU: 'Menunggu Verifikasi',
+    DITOLAK: 'Ditolak',
+    TERVERIFIKASI: 'Terverifikasi',
+    DITUGASKAN: 'Menunggu Petugas',
+    DITANGANI: 'Sedang Ditangani',
+    SELESAI: 'Selesai',
   }
+
+  return labels[status]
 }
 
 function getStatusClass(status: ReportStatus): string {
-  switch (status) {
-    case 'BARU':
-      return 'detail-status-new'
-    case 'TERVERIFIKASI':
-      return 'detail-status-verified'
-    case 'DITUGASKAN':
-      return 'detail-status-assigned'
-    case 'DITANGANI':
-      return 'detail-status-progress'
-    case 'SELESAI':
-      return 'detail-status-done'
-    case 'DITOLAK':
-      return 'detail-status-rejected'
+  const classes: Record<ReportStatus, string> = {
+    BARU: 'detail-status-new',
+    DITOLAK: 'detail-status-rejected',
+    TERVERIFIKASI: 'detail-status-verified',
+    DITUGASKAN: 'detail-status-assigned',
+    DITANGANI: 'detail-status-progress',
+    SELESAI: 'detail-status-done',
   }
+
+  return classes[status]
 }
 
-// Mengubah tanggal menjadi format Indonesia dengan validasi.
 function formatDate(date: string | null | undefined): string {
-  if (!date) {
-    return '-'
-  }
+  if (!date) return '-'
 
   const parsedDate = new Date(date)
 
-  if (Number.isNaN(parsedDate.getTime())) {
-    return '-'
-  }
+  if (Number.isNaN(parsedDate.getTime())) return '-'
 
-  return parsedDate.toLocaleDateString('id-ID', {
+  return parsedDate.toLocaleString('id-ID', {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
   })
 }
 
 function DetailLaporan() {
   const { id } = useParams<{ id: string }>()
 
+  const user = getStoredUser()
+  const role = user?.role as UserRole | undefined
+
   const [report, setReport] = useState<ReportData | null>(null)
+  const [petugasList, setPetugasList] = useState<Petugas[]>([])
+  const [selectedPetugas, setSelectedPetugas] = useState('')
+  const [rejectionReason, setRejectionReason] = useState('')
+
   const [isLoading, setIsLoading] = useState(true)
-  const [message, setMessage] = useState('')
+  const [isSaving, setIsSaving] = useState(false)
   const [photoError, setPhotoError] = useState(false)
+  const [message, setMessage] = useState('')
+  const [successMessage, setSuccessMessage] = useState('')
+
+  const backPath =
+    role === 'admin'
+      ? '/admin/dashboard'
+      : role === 'petugas'
+        ? '/petugas/dashboard'
+        : '/warga/riwayat'
+
+  const backLabel =
+    role === 'admin'
+      ? 'Dashboard Admin'
+      : role === 'petugas'
+        ? 'Dashboard Petugas'
+        : 'Riwayat Laporan'
+
+  const fetchReport = async () => {
+    if (!id || !/^\d+$/.test(id) || Number(id) <= 0) {
+      setMessage('ID laporan tidak valid.')
+      setReport(null)
+      setIsLoading(false)
+      return
+    }
+
+    try {
+      setIsLoading(true)
+      setMessage('')
+
+      const data = await getReportById(id)
+
+      setReport(data)
+      setSelectedPetugas(data.assigned_to || '')
+      setPhotoError(false)
+    } catch (error) {
+      setReport(null)
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : 'Gagal mengambil detail laporan.',
+      )
+    } finally {
+      setIsLoading(false)
+    }
+  }
 
   useEffect(() => {
-    let isMounted = true
+    let active = true
 
-    const fetchReport = async () => {
-      setIsLoading(true)
-      setReport(null)
-      setMessage('')
-      setPhotoError(false)
-
+    const loadReport = async () => {
       if (!id || !/^\d+$/.test(id) || Number(id) <= 0) {
         setMessage('ID laporan tidak valid.')
         setIsLoading(false)
@@ -139,40 +179,142 @@ function DetailLaporan() {
       }
 
       try {
+        setIsLoading(true)
+
         const data = await getReportById(id)
 
-        if (isMounted) {
-          setReport(data)
-        }
+        if (!active) return
+
+        setReport(data)
+        setSelectedPetugas(data.assigned_to || '')
       } catch (error) {
-        if (isMounted) {
-          setMessage(
-            error instanceof Error
-              ? error.message
-              : 'Gagal mengambil detail laporan.',
-          )
-        }
+        if (!active) return
+
+        setMessage(
+          error instanceof Error
+            ? error.message
+            : 'Gagal mengambil detail laporan.',
+        )
       } finally {
-        if (isMounted) {
-          setIsLoading(false)
-        }
+        if (active) setIsLoading(false)
       }
     }
 
-    fetchReport()
+    loadReport()
 
     return () => {
-      isMounted = false
+      active = false
     }
   }, [id])
+
+  useEffect(() => {
+    if (role !== 'admin') return
+
+    let active = true
+
+    getPetugas()
+      .then((data) => {
+        if (active) setPetugasList(data)
+      })
+      .catch((error) => {
+        if (active) {
+          setMessage(
+            error instanceof Error
+              ? error.message
+              : 'Gagal mengambil daftar petugas.',
+          )
+        }
+      })
+
+    return () => {
+      active = false
+    }
+  }, [role])
+
+  const handleUpdateStatus = async (status: ReportStatus) => {
+    if (!report) return
+
+    if (status === 'DITOLAK' && rejectionReason.trim().length < 5) {
+      setMessage('Alasan penolakan minimal 5 karakter.')
+      return
+    }
+
+    const confirmation =
+      status === 'TERVERIFIKASI'
+        ? 'Verifikasi laporan ini?'
+        : status === 'DITOLAK'
+          ? 'Tolak laporan ini?'
+          : status === 'DITANGANI'
+            ? 'Mulai penanganan laporan ini?'
+            : 'Tandai laporan ini selesai?'
+
+    if (!window.confirm(confirmation)) return
+
+    try {
+      setIsSaving(true)
+      setMessage('')
+      setSuccessMessage('')
+
+      await updateReportStatus(
+        report.id,
+        status,
+        status === 'DITOLAK' ? rejectionReason.trim() : undefined,
+      )
+
+      setSuccessMessage('Status laporan berhasil diperbarui.')
+      setRejectionReason('')
+
+      await fetchReport()
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : 'Gagal memperbarui status laporan.',
+      )
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const handleAssignPetugas = async () => {
+    if (!report || !selectedPetugas) {
+      setMessage('Pilih petugas terlebih dahulu.')
+      return
+    }
+
+    if (!window.confirm('Tugaskan laporan ini kepada petugas terpilih?')) {
+      return
+    }
+
+    try {
+      setIsSaving(true)
+      setMessage('')
+      setSuccessMessage('')
+
+      await assignReport(report.id, Number(selectedPetugas))
+
+      setSuccessMessage('Petugas berhasil ditugaskan.')
+      await fetchReport()
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : 'Gagal menugaskan petugas.',
+      )
+    } finally {
+      setIsSaving(false)
+    }
+  }
 
   if (isLoading) {
     return (
       <main className="detail-page">
-        <div className="detail-not-found">
-          <Clock3 size={30} />
-          <h1>Memuat detail laporan...</h1>
-          <p>Mohon tunggu sebentar.</p>
+        <div className="detail-container">
+          <div className="detail-not-found">
+            <Clock3 size={30} />
+            <h1>Memuat detail laporan...</h1>
+            <p>Mohon tunggu sebentar.</p>
+          </div>
         </div>
       </main>
     )
@@ -181,57 +323,89 @@ function DetailLaporan() {
   if (!report) {
     return (
       <main className="detail-page">
-        <div className="detail-not-found">
-          <div className="detail-not-found-icon">
-            <FileText size={30} />
+        <div className="detail-container">
+          <div className="detail-not-found">
+            <div className="detail-not-found-icon">
+              <FileText size={30} />
+            </div>
+            <h1>Detail laporan tidak tersedia</h1>
+            <p>
+              {message ||
+                'Laporan tidak ditemukan atau Anda tidak memiliki akses.'}
+            </p>
+            <Link to={backPath} className="detail-back-button">
+              <ArrowLeft size={17} />
+              Kembali ke {backLabel}
+            </Link>
           </div>
-          <h1>Laporan tidak ditemukan</h1>
-          <p>{message || 'Data laporan tidak tersedia.'}</p>
-          <Link to="/warga/riwayat" className="detail-back-button">
-            <ArrowLeft size={17} />
-            Kembali ke Riwayat
-          </Link>
         </div>
       </main>
     )
   }
 
-  const status = report.status as ReportStatus
+  const status = report.status
   const isRejected = status === 'DITOLAK'
 
   const currentStep = progressSteps.findIndex(
     (step) => step.status === status,
   )
 
+  const assignedPetugas = petugasList.find(
+    (petugas) => String(petugas.id) === String(report.assigned_to),
+  )
+
   return (
     <main className="detail-page">
       <div className="detail-container">
         <header className="detail-header">
-          <Link to="/warga/dashboard" className="detail-brand">
+          <Link to={backPath} className="detail-brand">
             <span className="detail-brand-icon">
               <Leaf size={22} />
             </span>
             <strong>CivicMind</strong>
           </Link>
 
-          <Link to="/warga/riwayat" className="detail-back">
+          <Link to={backPath} className="detail-back">
             <ArrowLeft size={17} />
-            Riwayat Laporan
+            {backLabel}
           </Link>
         </header>
 
         <section className="detail-heading">
-          <span className="detail-eyebrow">INFORMASI LAPORAN</span>
-          <h1>Detail Laporan</h1>
-          <p>Pantau informasi dan perkembangan laporanmu.</p>
+          <span className="detail-eyebrow">
+            DETAIL LAPORAN · {role?.toUpperCase() || 'PENGGUNA'}
+          </span>
+          <h1>Informasi Laporan</h1>
+          <p>
+            {role === 'admin'
+              ? 'Periksa laporan dan kelola proses verifikasi serta penugasan.'
+              : role === 'petugas'
+                ? 'Periksa informasi laporan dan perbarui progres penanganan.'
+                : 'Pantau informasi dan perkembangan laporanmu.'}
+          </p>
         </section>
 
+        {(message || successMessage) && (
+          <div className="detail-notices">
+            {message && (
+              <div className="detail-notice detail-notice-error">
+                {message}
+              </div>
+            )}
+
+            {successMessage && (
+              <div className="detail-notice detail-notice-success">
+                {successMessage}
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="detail-content">
+          {/* KOLOM KIRI: INFORMASI LAPORAN */}
           <section className="detail-report-card">
             <div className="detail-report-top">
-              <span className="detail-report-id">
-                #{report.id}
-              </span>
+              <span className="detail-report-id">#{report.id}</span>
               <span className={`detail-status ${getStatusClass(status)}`}>
                 {getStatusLabel(status)}
               </span>
@@ -239,58 +413,27 @@ function DetailLaporan() {
 
             <h2>{report.title}</h2>
 
-            <div style={{ marginBottom: 22 }}>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 7,
-                  marginBottom: 10,
-                  color: '#718078',
-                  fontSize: 11,
-                  fontWeight: 700,
-                }}
-              >
+            <div className="detail-photo-section">
+              <div className="detail-photo-label">
                 <ImageIcon size={16} />
                 Foto Bukti Laporan
               </div>
 
               {report.photo_url && !photoError ? (
                 <img
+                  className="detail-report-photo"
                   src={report.photo_url}
                   alt={`Foto bukti laporan ${report.title}`}
                   onError={() => setPhotoError(true)}
-                  style={{
-                    display: 'block',
-                    width: '100%',
-                    maxHeight: 360,
-                    objectFit: 'cover',
-                    borderRadius: 11,
-                    border: '1px solid #e7eee9',
-                  }}
                 />
               ) : (
-                <div
-                  style={{
-                    minHeight: 110,
-                    padding: 20,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 8,
-                    border: '1px dashed #d5e3d9',
-                    borderRadius: 11,
-                    background: '#f7faf7',
-                    color: '#84938a',
-                    fontSize: 11,
-                    textAlign: 'center',
-                  }}
-                >
-                  <ImageIcon size={24} />
-                  {photoError
-                    ? 'Foto gagal dimuat. Silakan muat ulang halaman.'
-                    : 'Foto bukti tidak tersedia.'}
+                <div className="detail-photo-placeholder">
+                  <ImageIcon size={25} />
+                  <span>
+                    {photoError
+                      ? 'Foto gagal dimuat.'
+                      : 'Foto bukti tidak tersedia.'}
+                  </span>
                 </div>
               )}
             </div>
@@ -298,9 +441,7 @@ function DetailLaporan() {
             <div className="detail-information-grid">
               <div className="detail-information-item">
                 <span>Kategori</span>
-                <strong>
-                  {report.category_name || 'Tidak tersedia'}
-                </strong>
+                <strong>{report.category_name || 'Tidak tersedia'}</strong>
               </div>
 
               <div className="detail-information-item">
@@ -311,7 +452,7 @@ function DetailLaporan() {
                 </strong>
               </div>
 
-              <div className="detail-information-item detail-location">
+              <div className="detail-information-item">
                 <span>Lokasi kejadian</span>
                 <strong>
                   <MapPin size={15} />
@@ -323,6 +464,16 @@ function DetailLaporan() {
                 <span>Deskripsi</span>
                 <strong>{report.description}</strong>
               </div>
+
+              {role !== 'warga' && (
+                <div className="detail-information-item">
+                  <span>ID Pelapor</span>
+                  <strong>
+                    <UserRound size={15} />
+                    {report.user_id}
+                  </strong>
+                </div>
+              )}
 
               {report.verified_at && (
                 <div className="detail-information-item">
@@ -339,38 +490,190 @@ function DetailLaporan() {
                   <span>Petugas ditugaskan</span>
                   <strong>
                     <UserCheck size={15} />
-                    ID Petugas: {report.assigned_to}
+                    {assignedPetugas?.name ||
+                      `ID Petugas: ${report.assigned_to}`}
                   </strong>
                 </div>
               )}
             </div>
+
+            {isRejected && (
+              <section className="detail-rejected-card">
+                <div className="detail-rejected-icon">
+                  <XCircle size={24} />
+                </div>
+                <div>
+                  <span>STATUS LAPORAN</span>
+                  <h2>Laporan ditolak</h2>
+                  <p>
+                    {report.rejection_reason ||
+                      'Laporan ini telah ditolak oleh pengelola.'}
+                  </p>
+                </div>
+              </section>
+            )}
           </section>
 
-          {isRejected ? (
-            <section className="detail-rejected-card">
-              <div className="detail-rejected-icon">
-                <XCircle size={24} />
-              </div>
-              <div>
-                <span>STATUS LAPORAN</span>
-                <h2>Laporan ditolak</h2>
-                <p>
-                  {report.rejection_reason ||
-                    'Laporan ini telah ditolak oleh pengelola.'}
-                </p>
-              </div>
-            </section>
-          ) : (
+          {/* KOLOM KANAN: AKSI DAN TIMELINE */}
+          <div className="detail-right-column">
+            {/* TINDAKAN ADMIN */}
+            {role === 'admin' && (
+              <section className="detail-timeline-card detail-action-card">
+                <div className="detail-section-heading">
+                  <div>
+                    <h2>Tindakan Admin</h2>
+                    <p>Kelola verifikasi dan penugasan laporan.</p>
+                  </div>
+                </div>
+
+                {status === 'BARU' && (
+                  <div className="detail-action-list">
+                    <button
+                      type="button"
+                      className="detail-action-button detail-action-primary"
+                      disabled={isSaving}
+                      onClick={() =>
+                        handleUpdateStatus('TERVERIFIKASI')
+                      }
+                    >
+                      <CheckCircle2 size={17} />
+                      Verifikasi Laporan
+                    </button>
+
+                    <div className="detail-form-group">
+                      <label htmlFor="rejectionReason">
+                        Alasan penolakan
+                      </label>
+                      <textarea
+                        id="rejectionReason"
+                        value={rejectionReason}
+                        onChange={(event) =>
+                          setRejectionReason(event.target.value)
+                        }
+                        placeholder="Tuliskan alasan penolakan..."
+                        rows={3}
+                        disabled={isSaving}
+                      />
+                      <button
+                        type="button"
+                        className="detail-action-button detail-action-danger"
+                        disabled={isSaving}
+                        onClick={() => handleUpdateStatus('DITOLAK')}
+                      >
+                        <XCircle size={17} />
+                        Tolak Laporan
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {status === 'TERVERIFIKASI' && (
+                  <div className="detail-action-list">
+                    <div className="detail-form-group">
+                      <label htmlFor="selectedPetugas">
+                        Pilih petugas
+                      </label>
+                      <select
+                        id="selectedPetugas"
+                        value={selectedPetugas}
+                        onChange={(event) =>
+                          setSelectedPetugas(event.target.value)
+                        }
+                        disabled={isSaving}
+                      >
+                        <option value="">-- Pilih petugas --</option>
+                        {petugasList.map((petugas) => (
+                          <option key={petugas.id} value={petugas.id}>
+                            {petugas.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="detail-action-button detail-action-primary"
+                      disabled={isSaving || !selectedPetugas}
+                      onClick={handleAssignPetugas}
+                    >
+                      <UserCheck size={17} />
+                      Tugaskan Petugas
+                    </button>
+                  </div>
+                )}
+
+                {status !== 'BARU' && status !== 'TERVERIFIKASI' && (
+                  <p className="detail-action-info">
+                    Tidak ada tindakan admin yang tersedia untuk status
+                    laporan saat ini.
+                  </p>
+                )}
+              </section>
+            )}
+
+            {/* TINDAKAN PETUGAS */}
+            {role === 'petugas' && (
+              <section className="detail-timeline-card detail-action-card">
+                <div className="detail-section-heading">
+                  <div>
+                    <h2>Tindakan Petugas</h2>
+                    <p>Perbarui progres penanganan laporan.</p>
+                  </div>
+                </div>
+
+                {status === 'DITUGASKAN' && (
+                  <button
+                    type="button"
+                    className="detail-action-button detail-action-primary"
+                    disabled={isSaving}
+                    onClick={() => handleUpdateStatus('DITANGANI')}
+                  >
+                    <Wrench size={17} />
+                    Mulai Penanganan
+                  </button>
+                )}
+
+                {status === 'DITANGANI' && (
+                  <button
+                    type="button"
+                    className="detail-action-button detail-action-primary"
+                    disabled={isSaving}
+                    onClick={() => handleUpdateStatus('SELESAI')}
+                  >
+                    <CheckCircle2 size={17} />
+                    Tandai Selesai
+                  </button>
+                )}
+
+                {status === 'SELESAI' && (
+                  <p className="detail-action-info">
+                    <CheckCircle2 size={17} />
+                    Laporan ini sudah selesai ditangani.
+                  </p>
+                )}
+
+                {status !== 'DITUGASKAN' &&
+                  status !== 'DITANGANI' &&
+                  status !== 'SELESAI' && (
+                    <p className="detail-action-info">
+                      Belum ada tindakan penanganan yang tersedia untuk status
+                      laporan ini.
+                    </p>
+                  )}
+              </section>
+            )}
+
+            {/* TIMELINE */}
             <section className="detail-timeline-card">
               <div className="detail-section-heading">
                 <div>
                   <h2>Timeline Laporan</h2>
-                  <p>
-                    Tahapan laporan berdasarkan status terkini.
-                  </p>
+                  <p>Tahapan laporan berdasarkan status terkini.</p>
                 </div>
                 <span className="detail-timeline-count">
-                  {currentStep >= 0 ? currentStep + 1 : 1} / {progressSteps.length}
+                  {isRejected
+                    ? 'Ditolak'
+                    : `${currentStep >= 0 ? currentStep + 1 : 1} / ${progressSteps.length}`}
                 </span>
               </div>
 
@@ -378,7 +681,6 @@ function DetailLaporan() {
                 {progressSteps.map((step, index) => {
                   const isCompleted =
                     currentStep >= 0 && index < currentStep
-
                   const isCurrent = index === currentStep
 
                   return (
@@ -423,7 +725,17 @@ function DetailLaporan() {
                 })}
               </div>
             </section>
-          )}
+
+            <button
+              type="button"
+              className="detail-refresh-button"
+              onClick={fetchReport}
+              disabled={isLoading || isSaving}
+            >
+              <RefreshCw size={16} />
+              Muat Ulang Detail
+            </button>
+          </div>
         </div>
 
         <footer className="detail-footer">

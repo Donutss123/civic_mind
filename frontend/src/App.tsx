@@ -19,9 +19,9 @@ function App() {
         <Route path="/" element={<LandingPage />} />
 
         <Route path="/login" element={<AuthPage mode="login" />} />
-
         <Route path="/register" element={<AuthPage mode="register" />} />
 
+        {/* ROUTE WARGA */}
         <Route
           path="/warga/dashboard"
           element={
@@ -67,6 +67,7 @@ function App() {
           }
         />
 
+        {/* ROUTE ADMIN */}
         <Route
           path="/admin/dashboard"
           element={
@@ -77,10 +78,29 @@ function App() {
         />
 
         <Route
+          path="/admin/laporan/:id"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <DetailLaporan />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* ROUTE PETUGAS */}
+        <Route
           path="/petugas/dashboard"
           element={
             <ProtectedRoute allowedRoles={['petugas']}>
               <DashboardPetugas />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/petugas/laporan/:id"
+          element={
+            <ProtectedRoute allowedRoles={['petugas']}>
+              <DetailLaporan />
             </ProtectedRoute>
           }
         />

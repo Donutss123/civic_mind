@@ -10,7 +10,7 @@
 
 .detail-container {
   width: 100%;
-  max-width: 1000px;
+  max-width: 1100px;
   min-height: calc(100vh - 60px);
   margin: 0 auto;
   overflow: hidden;
@@ -80,6 +80,33 @@
   margin: 0;
   color: #7b8b82;
   font-size: 13px;
+}
+
+.detail-notices {
+  padding: 0 42px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.detail-notice {
+  padding: 12px 15px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.6;
+}
+
+.detail-notice-error {
+  border: 1px solid #f4d4d4;
+  background: #fff4f4;
+  color: #b42318;
+}
+
+.detail-notice-success {
+  border: 1px solid #ccebd6;
+  background: #effaf2;
+  color: #087a4b;
 }
 
 .detail-content {
@@ -159,6 +186,45 @@
   overflow-wrap: anywhere;
 }
 
+.detail-photo-section {
+  margin-bottom: 22px;
+}
+
+.detail-photo-label {
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #718078;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.detail-report-photo {
+  display: block;
+  width: 100%;
+  max-height: 360px;
+  object-fit: cover;
+  border: 1px solid #e7eee9;
+  border-radius: 11px;
+}
+
+.detail-photo-placeholder {
+  min-height: 130px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px dashed #d5e3d9;
+  border-radius: 11px;
+  background: #f7faf7;
+  color: #84938a;
+  font-size: 11px;
+  text-align: center;
+}
+
 .detail-information-grid {
   display: flex;
   flex-direction: column;
@@ -183,7 +249,9 @@
   color: #355747;
   font-size: 12px;
   font-weight: 650;
+  line-height: 1.6;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .detail-information-item strong svg {
@@ -191,26 +259,15 @@
   color: #07834f;
 }
 
-.detail-demo-note {
-  margin-top: 24px;
-  padding: 11px 12px;
+/* Kolom kanan */
+.detail-right-column {
+  min-width: 0;
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  border: 1px solid #dceee2;
-  border-radius: 9px;
-  background: #f3faf5;
-  color: #718b7a;
-  font-size: 10px;
-  line-height: 1.6;
+  flex-direction: column;
+  gap: 20px;
 }
 
-.detail-demo-note svg {
-  flex-shrink: 0;
-  color: #07834f;
-}
-
-/* Timeline */
+/* Judul panel */
 .detail-section-heading {
   display: flex;
   align-items: center;
@@ -243,6 +300,107 @@
   font-weight: 750;
 }
 
+/* Panel tindakan admin dan petugas */
+.detail-action-card {
+  padding-bottom: 22px;
+}
+
+.detail-action-list {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.detail-action-button {
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: none;
+  border-radius: 9px;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: opacity 0.2s, transform 0.2s;
+}
+
+.detail-action-button:hover:not(:disabled) {
+  opacity: 0.9;
+  transform: translateY(-1px);
+}
+
+.detail-action-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.detail-action-primary {
+  background: #07834f;
+}
+
+.detail-action-danger {
+  background: #c0392b;
+}
+
+.detail-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.detail-form-group label {
+  color: #52665b;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.detail-form-group textarea,
+.detail-form-group select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 11px 12px;
+  border: 1px solid #dce8df;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #355747;
+  font-family: inherit;
+  font-size: 11px;
+  outline: none;
+}
+
+.detail-form-group textarea {
+  min-height: 80px;
+  resize: vertical;
+}
+
+.detail-form-group textarea:focus,
+.detail-form-group select:focus {
+  border-color: #07834f;
+  box-shadow: 0 0 0 3px rgba(7, 131, 79, 0.08);
+}
+
+.detail-form-group textarea:disabled,
+.detail-form-group select:disabled {
+  background: #f5f8f5;
+  cursor: not-allowed;
+}
+
+.detail-action-info {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #718078;
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+/* Timeline */
 .detail-timeline {
   display: flex;
   flex-direction: column;
@@ -342,18 +500,19 @@
 
 /* Laporan ditolak */
 .detail-rejected-card {
-  padding: 24px;
+  margin-top: 24px;
+  padding: 18px;
   display: flex;
   align-items: flex-start;
-  gap: 14px;
+  gap: 12px;
   border: 1px solid #f4d4d4;
   border-radius: 13px;
   background: #fff7f7;
 }
 
 .detail-rejected-icon {
-  width: 43px;
-  height: 43px;
+  width: 40px;
+  height: 40px;
   flex-shrink: 0;
   display: grid;
   place-items: center;
@@ -376,15 +535,42 @@
 .detail-rejected-card h2 {
   margin: 7px 0;
   color: #a83232;
-  font-size: 17px;
+  font-size: 16px;
 }
 
 .detail-rejected-card p {
   margin: 0;
   color: #805454;
-  font-size: 12px;
+  font-size: 11px;
   line-height: 1.7;
   overflow-wrap: anywhere;
+}
+
+/* Tombol muat ulang */
+.detail-refresh-button {
+  width: 100%;
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid #dce8df;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #52665b;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.detail-refresh-button:hover:not(:disabled) {
+  background: #f3faf5;
+}
+
+.detail-refresh-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 /* Footer */
@@ -404,7 +590,7 @@
 
 /* Laporan tidak ditemukan */
 .detail-not-found {
-  width: min(440px, 100%);
+  width: min(440px, calc(100% - 40px));
   margin: 12vh auto;
   padding: 35px 25px;
   border: 1px solid #e1eee5;
@@ -456,17 +642,28 @@
   .detail-content {
     padding-right: 25px;
     padding-left: 25px;
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 15px;
   }
 
   .detail-heading {
     padding-right: 25px;
     padding-left: 25px;
   }
+
+  .detail-notices {
+    padding-right: 25px;
+    padding-left: 25px;
+  }
+
+  .detail-report-card,
+  .detail-timeline-card {
+    padding: 18px;
+  }
 }
 
 /* Mobile */
-@media (max-width: 600px) {
+@media (max-width: 650px) {
   .detail-page {
     padding: 0;
     background: #ffffff;
@@ -512,6 +709,10 @@
     line-height: 1.6;
   }
 
+  .detail-notices {
+    padding: 0 16px 18px;
+  }
+
   .detail-content {
     padding: 0 12px 22px;
     display: flex;
@@ -522,6 +723,7 @@
   .detail-report-card,
   .detail-timeline-card {
     width: 100%;
+    box-sizing: border-box;
     padding: 18px 16px;
   }
 
