@@ -1,4 +1,6 @@
+
 import { Request, Response } from "express";
+import { PoolClient } from "pg";
 import { z } from "zod";
 import { pool } from "../config/database";
 import { AuthenticatedRequest } from "../middleware/auth.middleware";
@@ -19,17 +21,18 @@ const reportStatusSchema = z.object({
   status: z.enum([
     "TERVERIFIKASI",
     "DITOLAK",
+    "DITUGASKAN",
     "DITANGANI",
     "SELESAI"
   ]),
-  rejection_reason: z.string().trim().min(5).optional()
+  rejection_reason: z.string().trim().min(5).optional(),
+  cancellation_reason: z.string().trim().min(10).max(2000).optional()
 });
 
 const assignReportSchema = z.object({
   assigned_to: z.number().int().positive()
 });
 
-// Membuat laporan baru dari warga yang sedang login.
 export async function createReport(req: Request, res: Response) {
   let uploadedPhotoPath: string | null = null;
 
@@ -98,7 +101,11 @@ export async function createReport(req: Request, res: Response) {
     });
   } catch (error: any) {
     if (uploadedPhotoPath) {
-      await deleteReportPhoto(uploadedPhotoPath);
+      try {
+        await deleteReportPhoto(uploadedPhotoPath);
+      } catch (cleanupError) {
+        console.error("PHOTO CLEANUP ERROR:", cleanupError);
+      }
     }
 
     if (error.code === "23503") {
@@ -117,7 +124,6 @@ export async function createReport(req: Request, res: Response) {
   }
 }
 
-// Mengambil laporan dengan pagination sesuai hak akses pengguna.
 export async function getReports(req: Request, res: Response) {
   try {
     const authenticatedReq = req as AuthenticatedRequest;
@@ -129,7 +135,6 @@ export async function getReports(req: Request, res: Response) {
       });
     }
 
-    // Mengambil parameter pagination dari query.
     const pageValue = Number(req.query.page ?? 1);
     const limitValue = Number(req.query.limit ?? 5);
 
@@ -166,7 +171,6 @@ export async function getReports(req: Request, res: Response) {
       });
     }
 
-    // Menghitung total laporan sesuai hak akses pengguna.
     const countResult = await pool.query(
       `SELECT COUNT(*)::int AS total
        FROM public.reports r
@@ -176,12 +180,21 @@ export async function getReports(req: Request, res: Response) {
 
     const total = Number(countResult.rows[0]?.total ?? 0);
     const totalPages = Math.ceil(total / limit);
-
-    // Mengambil data laporan sesuai halaman.
     const dataParams = [...queryParams, limit, offset];
 
+    const completionDescriptionField =
+      authenticatedReq.user.role === "warga"
+        ? `CASE
+             WHEN r.status = 'SELESAI' THEN r.completion_description
+             ELSE NULL
+           END AS completion_description`
+        : "r.completion_description";
+
     const result = await pool.query(
-      `SELECT r.*, c.name AS category_name
+      `SELECT
+         r.*,
+         ${completionDescriptionField},
+         c.name AS category_name
        FROM public.reports r
        LEFT JOIN public.categories c ON c.id = r.category_id
        ${whereClause}
@@ -191,7 +204,6 @@ export async function getReports(req: Request, res: Response) {
       dataParams
     );
 
-    // Membuat signed URL untuk setiap foto laporan.
     const reportsWithPhotoUrls = await Promise.all(
       result.rows.map(async (report: any) => ({
         ...report,
@@ -222,7 +234,6 @@ export async function getReports(req: Request, res: Response) {
   }
 }
 
-// Mengambil statistik seluruh laporan tanpa pagination.
 export async function getReportStats(req: Request, res: Response) {
   try {
     const authenticatedReq = req as AuthenticatedRequest;
@@ -316,7 +327,6 @@ export async function getReportStats(req: Request, res: Response) {
   }
 }
 
-// Mengambil detail laporan sesuai hak akses pengguna.
 export async function getReportById(req: Request, res: Response) {
   try {
     const authenticatedReq = req as AuthenticatedRequest;
@@ -337,11 +347,22 @@ export async function getReportById(req: Request, res: Response) {
       });
     }
 
+    const completionDescriptionField =
+      authenticatedReq.user.role === "warga"
+        ? `CASE
+             WHEN r.status = 'SELESAI' THEN r.completion_description
+             ELSE NULL
+           END AS completion_description`
+        : "r.completion_description";
+
     let result;
 
     if (authenticatedReq.user.role === "warga") {
       result = await pool.query(
-        `SELECT r.*, c.name AS category_name
+        `SELECT
+           r.*,
+           ${completionDescriptionField},
+           c.name AS category_name
          FROM public.reports r
          LEFT JOIN public.categories c ON c.id = r.category_id
          WHERE r.id = $1 AND r.user_id = $2`,
@@ -349,7 +370,10 @@ export async function getReportById(req: Request, res: Response) {
       );
     } else if (authenticatedReq.user.role === "petugas") {
       result = await pool.query(
-        `SELECT r.*, c.name AS category_name
+        `SELECT
+           r.*,
+           ${completionDescriptionField},
+           c.name AS category_name
          FROM public.reports r
          LEFT JOIN public.categories c ON c.id = r.category_id
          WHERE r.id = $1 AND r.assigned_to = $2`,
@@ -357,7 +381,10 @@ export async function getReportById(req: Request, res: Response) {
       );
     } else if (authenticatedReq.user.role === "admin") {
       result = await pool.query(
-        `SELECT r.*, c.name AS category_name
+        `SELECT
+           r.*,
+           ${completionDescriptionField},
+           c.name AS category_name
          FROM public.reports r
          LEFT JOIN public.categories c ON c.id = r.category_id
          WHERE r.id = $1`,
@@ -401,8 +428,9 @@ export async function getReportById(req: Request, res: Response) {
   }
 }
 
-// Memverifikasi, menolak, atau memperbarui progres laporan.
 export async function updateReportStatus(req: Request, res: Response) {
+  let client: PoolClient | null = null;
+
   try {
     const authenticatedReq = req as AuthenticatedRequest;
 
@@ -432,14 +460,24 @@ export async function updateReportStatus(req: Request, res: Response) {
       });
     }
 
-    const { status, rejection_reason } = validation.data;
-    let result;
+    const {
+      status,
+      rejection_reason,
+      cancellation_reason
+    } = validation.data;
 
     if (authenticatedReq.user.role === "admin") {
       if (status !== "TERVERIFIKASI" && status !== "DITOLAK") {
         return res.status(403).json({
           success: false,
           message: "Admin hanya dapat memverifikasi atau menolak laporan"
+        });
+      }
+
+      if (cancellation_reason) {
+        return res.status(400).json({
+          success: false,
+          message: "Alasan pembatalan hanya dapat diisi oleh petugas"
         });
       }
 
@@ -456,6 +494,8 @@ export async function updateReportStatus(req: Request, res: Response) {
           message: "Alasan penolakan tidak diperlukan untuk verifikasi"
         });
       }
+
+      let result;
 
       if (status === "TERVERIFIKASI") {
         result = await pool.query(
@@ -482,69 +522,233 @@ export async function updateReportStatus(req: Request, res: Response) {
           [rejection_reason, authenticatedReq.user.id, reportId]
         );
       }
-    } else if (authenticatedReq.user.role === "petugas") {
-      if (status !== "DITANGANI" && status !== "SELESAI") {
-        return res.status(403).json({
+
+      if (result.rows.length === 0) {
+        return res.status(409).json({
           success: false,
-          message: "Petugas hanya dapat mengubah progres penanganan"
+          message: "Laporan tidak ditemukan atau status sebelumnya tidak sesuai"
         });
       }
 
-      if (rejection_reason) {
-        return res.status(400).json({
-          success: false,
-          message: "Petugas tidak dapat mengisi alasan penolakan"
-        });
-      }
+      return res.status(200).json({
+        success: true,
+        message: "Status laporan berhasil diperbarui",
+        data: result.rows[0]
+      });
+    }
 
-      const previousStatus =
-        status === "DITANGANI" ? "DITUGASKAN" : "DITANGANI";
-
-      result = await pool.query(
-        `UPDATE public.reports
-         SET status = $1,
-             updated_at = NOW()
-         WHERE id = $2
-           AND assigned_to = $3
-           AND status = $4
-         RETURNING *`,
-        [
-          status,
-          reportId,
-          authenticatedReq.user.id,
-          previousStatus
-        ]
-      );
-    } else {
+    if (authenticatedReq.user.role !== "petugas") {
       return res.status(403).json({
         success: false,
         message: "Tidak memiliki akses untuk mengubah status laporan"
       });
     }
 
-    if (result.rows.length === 0) {
-      return res.status(409).json({
+    if (rejection_reason) {
+      return res.status(400).json({
         success: false,
-        message: "Laporan tidak ditemukan atau status sebelumnya tidak sesuai alur"
+        message: "Petugas tidak dapat mengisi alasan penolakan"
       });
     }
 
+    if (status === "TERVERIFIKASI" || status === "DITOLAK") {
+      return res.status(403).json({
+        success: false,
+        message: "Petugas tidak dapat memverifikasi atau menolak laporan"
+      });
+    }
+
+    if (status === "DITUGASKAN" && !cancellation_reason) {
+      return res.status(400).json({
+        success: false,
+        message: "Alasan pembatalan pengerjaan wajib diisi"
+      });
+    }
+
+    if (status !== "DITUGASKAN" && cancellation_reason) {
+      return res.status(400).json({
+        success: false,
+        message: "Alasan pembatalan hanya diperlukan saat membatalkan pengerjaan"
+      });
+    }
+
+    if (
+      status !== "DITUGASKAN" &&
+      status !== "DITANGANI" &&
+      status !== "SELESAI"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Perubahan status tidak valid"
+      });
+    }
+
+    client = await pool.connect();
+    await client.query("BEGIN");
+
+    const reportResult = await client.query(
+      `SELECT id, status, assigned_to, completion_description
+       FROM public.reports
+       WHERE id = $1 AND assigned_to = $2
+       FOR UPDATE`,
+      [reportId, authenticatedReq.user.id]
+    );
+
+    if (reportResult.rows.length === 0) {
+      await client.query("ROLLBACK");
+
+      return res.status(404).json({
+        success: false,
+        message: "Laporan tidak ditemukan atau bukan tugas Anda"
+      });
+    }
+
+    const report = reportResult.rows[0];
+
+    if (status === "DITANGANI") {
+      if (report.status !== "DITUGASKAN") {
+        await client.query("ROLLBACK");
+
+        return res.status(409).json({
+          success: false,
+          message: "Laporan harus berstatus DITUGASKAN untuk memulai pengerjaan"
+        });
+      }
+
+      const beforePhotoResult = await client.query(
+        `SELECT id
+         FROM public.report_photos
+         WHERE report_id = $1
+           AND photo_type = 'PROGRESS'
+         LIMIT 1`,
+        [reportId]
+      );
+
+      if (beforePhotoResult.rows.length === 0) {
+        await client.query("ROLLBACK");
+
+        return res.status(400).json({
+          success: false,
+          message: "Unggah foto kondisi awal sebelum memulai pengerjaan"
+        });
+      }
+    }
+
+    if (status === "SELESAI") {
+      if (report.status !== "DITANGANI") {
+        await client.query("ROLLBACK");
+
+        return res.status(409).json({
+          success: false,
+          message: "Laporan harus berstatus DITANGANI sebelum diselesaikan"
+        });
+      }
+
+      const completionPhotoResult = await client.query(
+        `SELECT id
+         FROM public.report_photos
+         WHERE report_id = $1
+           AND photo_type = 'COMPLETION'
+         LIMIT 1`,
+        [reportId]
+      );
+
+      if (completionPhotoResult.rows.length === 0) {
+        await client.query("ROLLBACK");
+
+        return res.status(400).json({
+          success: false,
+          message: "Unggah foto penyelesaian sebelum menyelesaikan laporan"
+        });
+      }
+
+      if (
+        typeof report.completion_description !== "string" ||
+        report.completion_description.trim().length < 10
+      ) {
+        await client.query("ROLLBACK");
+
+        return res.status(400).json({
+          success: false,
+          message: "Deskripsi penyelesaian minimal 10 karakter dan wajib diisi"
+        });
+      }
+    }
+
+    if (status === "DITUGASKAN" && report.status !== "DITANGANI") {
+      await client.query("ROLLBACK");
+
+      return res.status(409).json({
+        success: false,
+        message: "Hanya laporan yang sedang DITANGANI yang dapat dibatalkan"
+      });
+    }
+
+    let updateResult;
+
+    if (status === "DITUGASKAN") {
+      updateResult = await client.query(
+        `UPDATE public.reports
+         SET status = 'DITUGASKAN',
+             cancellation_reason = $1,
+             updated_at = NOW()
+         WHERE id = $2
+         RETURNING *`,
+        [cancellation_reason, reportId]
+      );
+    } else if (status === "DITANGANI") {
+      updateResult = await client.query(
+        `UPDATE public.reports
+         SET status = 'DITANGANI',
+             cancellation_reason = NULL,
+             updated_at = NOW()
+         WHERE id = $1
+         RETURNING *`,
+        [reportId]
+      );
+    } else {
+      updateResult = await client.query(
+        `UPDATE public.reports
+         SET status = 'SELESAI',
+             updated_at = NOW()
+         WHERE id = $1
+         RETURNING *`,
+        [reportId]
+      );
+    }
+
+    await client.query("COMMIT");
+
     return res.status(200).json({
       success: true,
-      message: "Status laporan berhasil diperbarui",
-      data: result.rows[0]
+      message:
+        status === "DITUGASKAN"
+          ? "Pengerjaan dibatalkan dan laporan dikembalikan ke daftar tugas"
+          : status === "DITANGANI"
+            ? "Pengerjaan laporan berhasil dimulai"
+            : "Laporan berhasil diselesaikan",
+      data: updateResult.rows[0]
     });
   } catch (error) {
+    if (client) {
+      try {
+        await client.query("ROLLBACK");
+      } catch (rollbackError) {
+        console.error("STATUS TRANSACTION ROLLBACK ERROR:", rollbackError);
+      }
+    }
+
     console.error("UPDATE REPORT STATUS ERROR:", error);
 
     return res.status(500).json({
       success: false,
       message: "Terjadi kesalahan server"
     });
+  } finally {
+    client?.release();
   }
 }
 
-// Menugaskan laporan terverifikasi kepada petugas oleh admin.
 export const assignReport = async (
   req: AuthenticatedRequest,
   res: Response
@@ -603,6 +807,7 @@ export const assignReport = async (
       `UPDATE public.reports
        SET assigned_to = $1,
            status = 'DITUGASKAN',
+           cancellation_reason = NULL,
            updated_at = NOW()
        WHERE id = $2
          AND status = 'TERVERIFIKASI'

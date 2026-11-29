@@ -1,5 +1,4 @@
-
-const API_URL = 'http://localhost:5000/api'
+import { apiRequest } from './api'
 
 export interface AuthUser {
   id: string
@@ -9,12 +8,6 @@ export interface AuthUser {
 }
 
 type User = AuthUser
-
-interface ApiResponse<T> {
-  success: boolean
-  message: string
-  data: T
-}
 
 interface LoginPayload {
   email: string
@@ -37,62 +30,31 @@ export interface UpdateProfilePayload {
   email: string
 }
 
-// Mengirim request ke backend.
-async function request<T>(
-  endpoint: string,
-  options: RequestInit = {},
-): Promise<ApiResponse<T>> {
-  const response = await fetch(`${API_URL}${endpoint}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
-  })
-
-  const result = await response.json().catch(() => null)
-
-  if (!response.ok) {
-    throw new Error(
-      result?.message || 'Terjadi kesalahan pada server.',
-    )
-  }
-
-  if (!result) {
-    throw new Error('Respons server tidak valid.')
-  }
-
-  return result as ApiResponse<T>
-}
-
-// Mendaftarkan akun warga baru.
 export async function registerUser(payload: RegisterPayload) {
-  return request<User>('/auth/register', {
+  return apiRequest<User>('/auth/register', {
     method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   })
 }
 
-// Login dan mengambil token autentikasi.
 export async function loginUser(payload: LoginPayload) {
-  return request<LoginResponse>('/auth/login', {
+  return apiRequest<LoginResponse>('/auth/login', {
     method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   })
 }
 
-// Menyimpan token dan informasi pengguna.
 export function saveSession(token: string, user: User) {
   localStorage.setItem('civicmind_token', token)
   localStorage.setItem('civicmind_user', JSON.stringify(user))
 }
 
-// Mengambil token autentikasi.
 export function getToken() {
   return localStorage.getItem('civicmind_token')
 }
 
-// Mengambil informasi pengguna dari penyimpanan lokal.
 export function getStoredUser(): User | null {
   const storedUser = localStorage.getItem('civicmind_user')
 
@@ -106,16 +68,13 @@ export function getStoredUser(): User | null {
   }
 }
 
-// Mengambil profil terbaru dari backend.
 export async function getCurrentUser(): Promise<User | null> {
   const token = getToken()
 
   if (!token) return null
 
-  const response = await request<User>('/auth/me', {
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
+  const response = await apiRequest<User>('/auth/me', {
+    headers: { Authorization: `Bearer ${token}` },
   })
 
   if (!response.success || !response.data) {
@@ -123,11 +82,9 @@ export async function getCurrentUser(): Promise<User | null> {
   }
 
   saveSession(token, response.data)
-
   return response.data
 }
 
-// Memperbarui profil warga yang sedang login.
 export async function updateMyProfile(
   payload: UpdateProfilePayload,
 ): Promise<User> {
@@ -137,9 +94,10 @@ export async function updateMyProfile(
     throw new Error('Sesi login tidak ditemukan. Silakan login kembali.')
   }
 
-  const response = await request<User>('/users/me', {
+  const response = await apiRequest<User>('/users/me', {
     method: 'PATCH',
     headers: {
+      'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
     },
     body: JSON.stringify({
@@ -152,19 +110,15 @@ export async function updateMyProfile(
     throw new Error(response.message || 'Gagal memperbarui profil.')
   }
 
-  // Perbarui data user lokal tanpa mengubah token.
   saveSession(token, response.data)
-
   return response.data
 }
 
-// Menghapus sesi pengguna.
 export function logoutUser() {
   localStorage.removeItem('civicmind_token')
   localStorage.removeItem('civicmind_user')
 }
 
-// Alias untuk menjaga kompatibilitas dengan pemanggilan lama.
 export function clearSession() {
   logoutUser()
 }

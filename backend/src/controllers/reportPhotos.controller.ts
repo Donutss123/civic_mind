@@ -1,5 +1,7 @@
 
 import { Request, Response } from "express";
+import { PoolClient } from "pg";
+import { z } from "zod";
 import { pool } from "../config/database";
 import { AuthenticatedRequest } from "../middleware/auth.middleware";
 import {
@@ -7,17 +9,21 @@ import {
   deleteReportPhoto,
   getReportPhotoUrl,
 } from "../services/photo.service";
-import { z } from "zod";
 
-// Validasi jenis foto yang diunggah petugas.
 const photoTypeSchema = z.enum(["PROGRESS", "COMPLETION"]);
 
-// Upload foto progres atau penyelesaian laporan oleh petugas.
+const completionDescriptionSchema = z
+  .string()
+  .trim()
+  .min(10, "Catatan penyelesaian minimal 10 karakter")
+  .max(2000, "Catatan penyelesaian maksimal 2000 karakter");
+
 export async function uploadReportProgressPhoto(
   req: Request,
   res: Response
 ) {
   let uploadedPhotoPath: string | null = null;
+  let client: PoolClient | null = null;
 
   try {
     const authenticatedReq = req as AuthenticatedRequest;
@@ -32,14 +38,14 @@ export async function uploadReportProgressPhoto(
     if (authenticatedReq.user.role !== "petugas") {
       return res.status(403).json({
         success: false,
-        message: "Hanya petugas yang dapat mengunggah foto progres",
+        message: "Hanya petugas yang dapat mengunggah foto",
       });
     }
 
     if (!req.file) {
       return res.status(400).json({
         success: false,
-        message: "Foto progres wajib diunggah",
+        message: "Foto wajib diunggah",
       });
     }
 
@@ -62,35 +68,124 @@ export async function uploadReportProgressPhoto(
     }
 
     const photoType = validation.data;
+    let completionDescription: string | null = null;
 
-    // Memastikan laporan memang ditugaskan kepada petugas yang login
-    // dan sedang dalam status penanganan.
+    if (photoType === "COMPLETION") {
+      const descriptionValidation =
+        completionDescriptionSchema.safeParse(
+          req.body.completion_description
+        );
+
+      if (!descriptionValidation.success) {
+        return res.status(400).json({
+          success: false,
+          message: "Catatan penyelesaian tidak valid",
+          errors: descriptionValidation.error.flatten(),
+        });
+      }
+
+      completionDescription = descriptionValidation.data;
+    }
+
+    const expectedStatus =
+      photoType === "PROGRESS" ? "DITUGASKAN" : "DITANGANI";
+
     const reportResult = await pool.query(
       `SELECT id, status, assigned_to
        FROM public.reports
        WHERE id = $1
          AND assigned_to = $2
-         AND status = 'DITANGANI'`,
-      [reportId, authenticatedReq.user.id]
+         AND status = $3`,
+      [reportId, authenticatedReq.user.id, expectedStatus]
     );
 
     if (reportResult.rows.length === 0) {
-      return res.status(403).json({
+      return res.status(409).json({
         success: false,
         message:
-          "Laporan tidak ditemukan, bukan tugas Anda, atau belum dalam status DITANGANI",
+          photoType === "PROGRESS"
+            ? "Laporan bukan tugas Anda atau tidak berstatus DITUGASKAN"
+            : "Laporan bukan tugas Anda atau tidak berstatus DITANGANI",
       });
     }
 
-    // Upload foto ke Supabase Storage.
+    const existingPhoto = await pool.query(
+      `SELECT id
+       FROM public.report_photos
+       WHERE report_id = $1
+         AND photo_type = $2
+       LIMIT 1`,
+      [reportId, photoType]
+    );
+
+    if (existingPhoto.rows.length > 0) {
+      return res.status(409).json({
+        success: false,
+        message:
+          photoType === "PROGRESS"
+            ? "Foto kondisi awal sudah pernah diunggah"
+            : "Foto penyelesaian sudah pernah diunggah",
+      });
+    }
+
     uploadedPhotoPath = await uploadReportPhoto(req.file);
 
-    // Simpan metadata foto ke tabel report_photos.
-    const result = await pool.query(
+    client = await pool.connect();
+    await client.query("BEGIN");
+
+    // Periksa kembali status dan penugasan di dalam transaksi.
+    const lockedReport = await client.query(
+      `SELECT id
+       FROM public.reports
+       WHERE id = $1
+         AND assigned_to = $2
+         AND status = $3
+       FOR UPDATE`,
+      [reportId, authenticatedReq.user.id, expectedStatus]
+    );
+
+    if (lockedReport.rows.length === 0) {
+      await client.query("ROLLBACK");
+
+      return res.status(409).json({
+        success: false,
+        message: "Status laporan berubah. Muat ulang halaman lalu coba lagi.",
+      });
+    }
+
+    const duplicateCheck = await client.query(
+      `SELECT id
+       FROM public.report_photos
+       WHERE report_id = $1
+         AND photo_type = $2
+       LIMIT 1`,
+      [reportId, photoType]
+    );
+
+    if (duplicateCheck.rows.length > 0) {
+      await client.query("ROLLBACK");
+
+      return res.status(409).json({
+        success: false,
+        message: "Foto dengan jenis tersebut sudah pernah diunggah.",
+      });
+    }
+
+    if (photoType === "COMPLETION") {
+      await client.query(
+        `UPDATE public.reports
+         SET completion_description = $1,
+             updated_at = NOW()
+         WHERE id = $2`,
+        [completionDescription, reportId]
+      );
+    }
+
+    const insertResult = await client.query(
       `INSERT INTO public.report_photos
         (report_id, uploaded_by, photo_path, photo_type)
        VALUES ($1, $2, $3, $4)
-       RETURNING *`,
+       RETURNING id, report_id, uploaded_by, photo_path, photo_type, created_at`,
       [
         reportId,
         authenticatedReq.user.id,
@@ -99,27 +194,47 @@ export async function uploadReportProgressPhoto(
       ]
     );
 
+    await client.query("COMMIT");
+
     return res.status(201).json({
       success: true,
-      message: "Foto progres berhasil diunggah",
-      data: result.rows[0],
+      message:
+        photoType === "PROGRESS"
+          ? "Foto kondisi awal berhasil diunggah"
+          : "Foto penyelesaian dan catatan pekerjaan berhasil disimpan",
+      data: {
+        ...insertResult.rows[0],
+        completion_description: completionDescription,
+      },
     });
-  } catch (error: any) {
-    // Cleanup Storage jika insert metadata gagal.
-    if (uploadedPhotoPath) {
-      await deleteReportPhoto(uploadedPhotoPath);
+  } catch (error) {
+    if (client) {
+      try {
+        await client.query("ROLLBACK");
+      } catch (rollbackError) {
+        console.error("PHOTO TRANSACTION ROLLBACK ERROR:", rollbackError);
+      }
     }
 
-    console.error("UPLOAD REPORT PROGRESS PHOTO ERROR:", error);
+    if (uploadedPhotoPath) {
+      try {
+        await deleteReportPhoto(uploadedPhotoPath);
+      } catch (cleanupError) {
+        console.error("PHOTO CLEANUP ERROR:", cleanupError);
+      }
+    }
+
+    console.error("UPLOAD REPORT PHOTO ERROR:", error);
 
     return res.status(500).json({
       success: false,
-      message: "Terjadi kesalahan server",
+      message: "Terjadi kesalahan server saat mengunggah foto",
     });
+  } finally {
+    client?.release();
   }
 }
 
-// Mengambil daftar foto progres suatu laporan.
 export async function getReportProgressPhotos(
   req: Request,
   res: Response
@@ -143,26 +258,25 @@ export async function getReportProgressPhotos(
       });
     }
 
-    // Memastikan pengguna memiliki akses terhadap laporan.
     let reportResult;
 
     if (authenticatedReq.user.role === "warga") {
       reportResult = await pool.query(
-        `SELECT id
+        `SELECT id, status, completion_description
          FROM public.reports
          WHERE id = $1 AND user_id = $2`,
         [reportId, authenticatedReq.user.id]
       );
     } else if (authenticatedReq.user.role === "petugas") {
       reportResult = await pool.query(
-        `SELECT id
+        `SELECT id, status, completion_description
          FROM public.reports
          WHERE id = $1 AND assigned_to = $2`,
         [reportId, authenticatedReq.user.id]
       );
     } else if (authenticatedReq.user.role === "admin") {
       reportResult = await pool.query(
-        `SELECT id
+        `SELECT id, status, completion_description
          FROM public.reports
          WHERE id = $1`,
         [reportId]
@@ -181,6 +295,20 @@ export async function getReportProgressPhotos(
       });
     }
 
+    const report = reportResult.rows[0];
+
+    // Warga hanya dapat melihat foto dan catatan setelah laporan selesai.
+    if (
+      authenticatedReq.user.role === "warga" &&
+      report.status !== "SELESAI"
+    ) {
+      return res.status(200).json({
+        success: true,
+        message: "Bukti penanganan belum tersedia",
+        data: [],
+      });
+    }
+
     const photosResult = await pool.query(
       `SELECT id, report_id, uploaded_by, photo_path, photo_type, created_at
        FROM public.report_photos
@@ -189,7 +317,6 @@ export async function getReportProgressPhotos(
       [reportId]
     );
 
-    // Membuat signed URL untuk foto-foto dari bucket privat.
     const photosWithUrls = await Promise.all(
       photosResult.rows.map(async (photo: any) => ({
         ...photo,
@@ -199,11 +326,12 @@ export async function getReportProgressPhotos(
 
     return res.status(200).json({
       success: true,
-      message: "Foto progres berhasil diambil",
+      message: "Bukti foto laporan berhasil diambil",
       data: photosWithUrls,
+      completion_description: report.completion_description,
     });
   } catch (error) {
-    console.error("GET REPORT PROGRESS PHOTOS ERROR:", error);
+    console.error("GET REPORT PHOTOS ERROR:", error);
 
     return res.status(500).json({
       success: false,

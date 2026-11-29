@@ -32,6 +32,18 @@ export type ReportStatus =
   | 'DITANGANI'
   | 'SELESAI'
 
+export type ReportPhotoType = 'PROGRESS' | 'COMPLETION'
+
+export interface ReportPhoto {
+  id: string
+  report_id: string
+  uploaded_by: string
+  photo_path: string
+  photo_type: ReportPhotoType
+  photo_url: string
+  created_at: string
+}
+
 export interface ReportData {
   id: string
   user_id: string
@@ -44,6 +56,8 @@ export interface ReportData {
   assigned_to: string | null
   status: ReportStatus
   rejection_reason?: string | null
+  completion_description?: string | null
+  cancellation_reason?: string | null
   verified_by?: string | null
   verified_at?: string | null
   created_at: string
@@ -104,10 +118,12 @@ function getAuthHeaders() {
   }
 }
 
-async function readResponse<T>(response: Response): Promise<ApiResponse<T>> {
+async function readResponse<T>(
+  response: Response,
+): Promise<ApiResponse<T>> {
   const result = await response.json().catch(() => null)
 
-  if (!response.ok) {
+  if (!response.ok || !result?.success) {
     throw new Error(
       result?.message || 'Terjadi kesalahan saat menghubungi server.',
     )
@@ -165,7 +181,6 @@ export async function createReport(
   return result.data
 }
 
-// Mengambil laporan dengan pagination server-side.
 export async function getReportsPaginated(
   page = 1,
   limit = 5,
@@ -196,7 +211,11 @@ export async function getReportsPaginated(
   }
 }
 
-// Mengambil statistik keseluruhan laporan sesuai hak akses role.
+export async function getReports(): Promise<ReportData[]> {
+  const result = await getReportsPaginated(1, 5)
+  return result.reports
+}
+
 export async function getReportStats(): Promise<ReportStatistics> {
   const response = await fetch(`${API_URL}/reports/stats`, {
     method: 'GET',
@@ -207,13 +226,9 @@ export async function getReportStats(): Promise<ReportStatistics> {
   return result.data
 }
 
-// Kompatibilitas fungsi lama: mengembalikan laporan halaman pertama.
-export async function getReports(): Promise<ReportData[]> {
-  const result = await getReportsPaginated(1, 5)
-  return result.reports
-}
-
-export async function getReportById(id: string): Promise<ReportData> {
+export async function getReportById(
+  id: string,
+): Promise<ReportData> {
   const response = await fetch(`${API_URL}/reports/${id}`, {
     method: 'GET',
     headers: getAuthHeaders(),
@@ -227,6 +242,7 @@ export async function updateReportStatus(
   id: string,
   status: ReportStatus,
   rejection_reason?: string,
+  cancellation_reason?: string,
 ): Promise<ReportData> {
   const response = await fetch(`${API_URL}/reports/${id}/status`, {
     method: 'PATCH',
@@ -234,6 +250,7 @@ export async function updateReportStatus(
     body: JSON.stringify({
       status,
       ...(rejection_reason ? { rejection_reason } : {}),
+      ...(cancellation_reason ? { cancellation_reason } : {}),
     }),
   })
 
@@ -252,5 +269,55 @@ export async function assignReport(
   })
 
   const result = await readResponse<ReportData>(response)
+  return result.data
+}
+
+export async function uploadReportPhoto(
+  reportId: string,
+  photo: File,
+  photoType: ReportPhotoType,
+  completionDescription?: string,
+): Promise<ReportPhoto> {
+  const token = localStorage.getItem('civicmind_token')
+
+  if (!token) {
+    throw new Error('Sesi login tidak ditemukan. Silakan login kembali.')
+  }
+
+  const formData = new FormData()
+  formData.append('photo', photo)
+  formData.append('photo_type', photoType)
+
+  if (completionDescription) {
+    formData.append('completion_description', completionDescription)
+  }
+
+  const response = await fetch(
+    `${API_URL}/reports/${reportId}/photos`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      body: formData,
+    },
+  )
+
+  const result = await readResponse<ReportPhoto>(response)
+  return result.data
+}
+
+export async function getReportPhotos(
+  reportId: string,
+): Promise<ReportPhoto[]> {
+  const response = await fetch(
+    `${API_URL}/reports/${reportId}/photos`,
+    {
+      method: 'GET',
+      headers: getAuthHeaders(),
+    },
+  )
+
+  const result = await readResponse<ReportPhoto[]>(response)
   return result.data
 }

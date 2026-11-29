@@ -16,6 +16,8 @@ import {
   Image as ImageIcon,
   RefreshCw,
   UserRound,
+  Upload,
+  Camera,
 } from 'lucide-react'
 
 import {
@@ -23,9 +25,13 @@ import {
   getPetugas,
   updateReportStatus,
   assignReport,
+  getReportPhotos,
+  uploadReportPhoto,
   type ReportData,
   type Petugas,
   type ReportStatus,
+  type ReportPhoto,
+  type ReportPhotoType,
 } from '../../services/report'
 
 import { getStoredUser } from '../../services/auth'
@@ -116,8 +122,17 @@ function DetailLaporan() {
 
   const [report, setReport] = useState<ReportData | null>(null)
   const [petugasList, setPetugasList] = useState<Petugas[]>([])
+  const [photos, setPhotos] = useState<ReportPhoto[]>([])
+
   const [selectedPetugas, setSelectedPetugas] = useState('')
   const [rejectionReason, setRejectionReason] = useState('')
+  const [cancellationReason, setCancellationReason] = useState('')
+  const [completionDescription, setCompletionDescription] = useState('')
+
+  const [beforePhoto, setBeforePhoto] = useState<File | null>(null)
+  const [completionPhoto, setCompletionPhoto] = useState<File | null>(null)
+  const [beforePreview, setBeforePreview] = useState('')
+  const [completionPreview, setCompletionPreview] = useState('')
 
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
@@ -139,6 +154,17 @@ function DetailLaporan() {
         ? 'Dashboard Petugas'
         : 'Riwayat Laporan'
 
+  const beforePhotoData = photos.find(
+    (photo) => photo.photo_type === 'PROGRESS',
+  )
+
+  const completionPhotoData = photos.find(
+    (photo) => photo.photo_type === 'COMPLETION',
+  )
+
+  const beforePhotoUploaded = Boolean(beforePhotoData)
+  const completionPhotoUploaded = Boolean(completionPhotoData)
+
   const fetchReport = async () => {
     if (!id || !/^\d+$/.test(id) || Number(id) <= 0) {
       setMessage('ID laporan tidak valid.')
@@ -152,12 +178,19 @@ function DetailLaporan() {
       setMessage('')
 
       const data = await getReportById(id)
+      const photoData = await getReportPhotos(id)
 
       setReport(data)
+      setPhotos(photoData)
       setSelectedPetugas(data.assigned_to || '')
       setPhotoError(false)
+
+      if (data.completion_description) {
+        setCompletionDescription(data.completion_description)
+      }
     } catch (error) {
       setReport(null)
+      setPhotos([])
       setMessage(
         error instanceof Error
           ? error.message
@@ -182,11 +215,17 @@ function DetailLaporan() {
         setIsLoading(true)
 
         const data = await getReportById(id)
+        const photoData = await getReportPhotos(id)
 
         if (!active) return
 
         setReport(data)
+        setPhotos(photoData)
         setSelectedPetugas(data.assigned_to || '')
+
+        if (data.completion_description) {
+          setCompletionDescription(data.completion_description)
+        }
       } catch (error) {
         if (!active) return
 
@@ -231,11 +270,143 @@ function DetailLaporan() {
     }
   }, [role])
 
+  useEffect(() => {
+    return () => {
+      if (beforePreview) URL.revokeObjectURL(beforePreview)
+      if (completionPreview) URL.revokeObjectURL(completionPreview)
+    }
+  }, [beforePreview, completionPreview])
+
+  const handleSelectPhoto = (
+    file: File | undefined,
+    type: ReportPhotoType,
+  ) => {
+    setMessage('')
+    setSuccessMessage('')
+
+    if (!file) return
+
+    if (!file.type.startsWith('image/')) {
+      setMessage('File harus berupa gambar.')
+      return
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setMessage('Ukuran foto maksimal 5 MB.')
+      return
+    }
+
+    const previewUrl = URL.createObjectURL(file)
+
+    if (type === 'PROGRESS') {
+      setBeforePhoto(file)
+      setBeforePreview((oldPreview) => {
+        if (oldPreview) URL.revokeObjectURL(oldPreview)
+        return previewUrl
+      })
+    } else {
+      setCompletionPhoto(file)
+      setCompletionPreview((oldPreview) => {
+        if (oldPreview) URL.revokeObjectURL(oldPreview)
+        return previewUrl
+      })
+    }
+  }
+
+  const handleUploadPhoto = async (type: ReportPhotoType) => {
+    if (!report) return
+
+    const selectedPhoto =
+      type === 'PROGRESS' ? beforePhoto : completionPhoto
+
+    if (!selectedPhoto) {
+      setMessage('Pilih foto terlebih dahulu.')
+      return
+    }
+
+    if (
+      type === 'COMPLETION' &&
+      completionDescription.trim().length < 10
+    ) {
+      setMessage('Catatan penyelesaian minimal 10 karakter.')
+      return
+    }
+
+    const confirmation =
+      type === 'PROGRESS'
+        ? 'Unggah foto kondisi awal laporan ini?'
+        : 'Unggah foto dan catatan penyelesaian laporan ini?'
+
+    if (!window.confirm(confirmation)) return
+
+    try {
+      setIsSaving(true)
+      setMessage('')
+      setSuccessMessage('')
+
+      await uploadReportPhoto(
+        report.id,
+        selectedPhoto,
+        type,
+        type === 'COMPLETION'
+          ? completionDescription.trim()
+          : undefined,
+      )
+
+      if (type === 'PROGRESS') {
+        setBeforePhoto(null)
+        setBeforePreview('')
+        setSuccessMessage('Foto kondisi awal berhasil diunggah.')
+      } else {
+        setCompletionPhoto(null)
+        setCompletionPreview('')
+        setSuccessMessage(
+          'Foto dan catatan penyelesaian berhasil disimpan.',
+        )
+      }
+
+      await fetchReport()
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : 'Gagal mengunggah foto.',
+      )
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
   const handleUpdateStatus = async (status: ReportStatus) => {
     if (!report) return
 
     if (status === 'DITOLAK' && rejectionReason.trim().length < 5) {
       setMessage('Alasan penolakan minimal 5 karakter.')
+      return
+    }
+
+    if (status === 'DITANGANI' && !beforePhotoUploaded) {
+      setMessage('Unggah foto kondisi awal sebelum memulai pengerjaan.')
+      return
+    }
+
+    if (
+      status === 'DITUGASKAN' &&
+      report.status === 'DITANGANI' &&
+      cancellationReason.trim().length < 10
+    ) {
+      setMessage('Alasan pembatalan pengerjaan minimal 10 karakter.')
+      return
+    }
+
+    if (
+      status === 'SELESAI' &&
+      (!completionPhotoUploaded ||
+        completionDescription.trim().length < 10)
+    ) {
+      setMessage(
+        'Foto dan catatan penyelesaian harus sudah diunggah sebelum laporan diselesaikan.',
+      )
       return
     }
 
@@ -245,8 +416,10 @@ function DetailLaporan() {
         : status === 'DITOLAK'
           ? 'Tolak laporan ini?'
           : status === 'DITANGANI'
-            ? 'Mulai penanganan laporan ini?'
-            : 'Tandai laporan ini selesai?'
+            ? 'Mulai pengerjaan laporan ini?'
+            : status === 'DITUGASKAN'
+              ? 'Batalkan pengerjaan dan kembalikan laporan ke daftar tugas?'
+              : 'Tandai laporan ini selesai?'
 
     if (!window.confirm(confirmation)) return
 
@@ -259,10 +432,19 @@ function DetailLaporan() {
         report.id,
         status,
         status === 'DITOLAK' ? rejectionReason.trim() : undefined,
+        status === 'DITUGASKAN' && report.status === 'DITANGANI'
+          ? cancellationReason.trim()
+          : undefined,
       )
 
-      setSuccessMessage('Status laporan berhasil diperbarui.')
+      setSuccessMessage(
+        status === 'DITUGASKAN'
+          ? 'Pengerjaan dibatalkan. Laporan dikembalikan ke daftar tugas.'
+          : 'Status laporan berhasil diperbarui.',
+      )
+
       setRejectionReason('')
+      setCancellationReason('')
 
       await fetchReport()
     } catch (error) {
@@ -354,6 +536,9 @@ function DetailLaporan() {
     (petugas) => String(petugas.id) === String(report.assigned_to),
   )
 
+  const canViewCompletionEvidence =
+    role !== 'warga' || report.status === 'SELESAI'
+
   return (
     <main className="detail-page">
       <div className="detail-container">
@@ -402,7 +587,6 @@ function DetailLaporan() {
         )}
 
         <div className="detail-content">
-          {/* KOLOM KIRI: INFORMASI LAPORAN */}
           <section className="detail-report-card">
             <div className="detail-report-top">
               <span className="detail-report-id">#{report.id}</span>
@@ -461,7 +645,7 @@ function DetailLaporan() {
               </div>
 
               <div className="detail-information-item">
-                <span>Deskripsi</span>
+                <span>Deskripsi warga</span>
                 <strong>{report.description}</strong>
               </div>
 
@@ -512,11 +696,54 @@ function DetailLaporan() {
                 </div>
               </section>
             )}
+
+            {canViewCompletionEvidence && photos.length > 0 && (
+              <section className="detail-photo-section">
+                <div className="detail-photo-label">
+                  <Camera size={16} />
+                  Bukti Foto Penanganan
+                </div>
+
+                {beforePhotoData && (
+                  <div className="detail-progress-photo">
+                    <h3>Foto Kondisi Awal</h3>
+                    <img
+                      className="detail-report-photo"
+                      src={beforePhotoData.photo_url}
+                      alt="Foto kondisi awal"
+                    />
+                    <small>
+                      Diunggah pada {formatDate(beforePhotoData.created_at)}
+                    </small>
+                  </div>
+                )}
+
+                {completionPhotoData && (
+                  <div className="detail-progress-photo">
+                    <h3>Foto Setelah Pengerjaan</h3>
+                    <img
+                      className="detail-report-photo"
+                      src={completionPhotoData.photo_url}
+                      alt="Foto setelah pengerjaan"
+                    />
+                    <small>
+                      Diunggah pada {formatDate(completionPhotoData.created_at)}
+                    </small>
+                  </div>
+                )}
+
+                {report.status === 'SELESAI' &&
+                  report.completion_description && (
+                    <div className="detail-completion-description">
+                      <h3>Catatan Penyelesaian</h3>
+                      <p>{report.completion_description}</p>
+                    </div>
+                  )}
+              </section>
+            )}
           </section>
 
-          {/* KOLOM KANAN: AKSI DAN TIMELINE */}
           <div className="detail-right-column">
-            {/* TINDAKAN ADMIN */}
             {role === 'admin' && (
               <section className="detail-timeline-card detail-action-card">
                 <div className="detail-section-heading">
@@ -532,9 +759,7 @@ function DetailLaporan() {
                       type="button"
                       className="detail-action-button detail-action-primary"
                       disabled={isSaving}
-                      onClick={() =>
-                        handleUpdateStatus('TERVERIFIKASI')
-                      }
+                      onClick={() => handleUpdateStatus('TERVERIFIKASI')}
                     >
                       <CheckCircle2 size={17} />
                       Verifikasi Laporan
@@ -554,6 +779,7 @@ function DetailLaporan() {
                         rows={3}
                         disabled={isSaving}
                       />
+
                       <button
                         type="button"
                         className="detail-action-button detail-action-danger"
@@ -570,9 +796,7 @@ function DetailLaporan() {
                 {status === 'TERVERIFIKASI' && (
                   <div className="detail-action-list">
                     <div className="detail-form-group">
-                      <label htmlFor="selectedPetugas">
-                        Pilih petugas
-                      </label>
+                      <label htmlFor="selectedPetugas">Pilih petugas</label>
                       <select
                         id="selectedPetugas"
                         value={selectedPetugas}
@@ -611,38 +835,242 @@ function DetailLaporan() {
               </section>
             )}
 
-            {/* TINDAKAN PETUGAS */}
             {role === 'petugas' && (
               <section className="detail-timeline-card detail-action-card">
                 <div className="detail-section-heading">
                   <div>
                     <h2>Tindakan Petugas</h2>
-                    <p>Perbarui progres penanganan laporan.</p>
+                    <p>Ikuti tahapan penanganan laporan.</p>
                   </div>
                 </div>
 
+                {status === 'DITUGASKAN' && report.cancellation_reason && (
+                  <div className="detail-notice detail-notice-error">
+                    <strong>Pembatalan pengerjaan sebelumnya:</strong>
+                    <p>{report.cancellation_reason}</p>
+                  </div>
+                )}
+
                 {status === 'DITUGASKAN' && (
-                  <button
-                    type="button"
-                    className="detail-action-button detail-action-primary"
-                    disabled={isSaving}
-                    onClick={() => handleUpdateStatus('DITANGANI')}
-                  >
-                    <Wrench size={17} />
-                    Mulai Penanganan
-                  </button>
+                  <div className="detail-action-list">
+                    <div className="detail-form-group">
+                      <label>Foto kondisi awal</label>
+
+                      {beforePhotoUploaded ? (
+                        <p className="detail-action-info">
+                          <CheckCircle2 size={17} />
+                          Foto kondisi awal sudah diunggah.
+                        </p>
+                      ) : (
+                        <>
+                          <label
+                            htmlFor="beforePhoto"
+                            className="detail-action-button"
+                          >
+                            <Upload size={17} />
+                            Pilih Foto Kondisi Awal
+                          </label>
+
+                          <input
+                            id="beforePhoto"
+                            type="file"
+                            accept="image/*"
+                            hidden
+                            disabled={isSaving}
+                            onChange={(event) =>
+                              handleSelectPhoto(
+                                event.target.files?.[0],
+                                'PROGRESS',
+                              )
+                            }
+                          />
+
+                          {beforePreview && (
+                            <img
+                              className="detail-report-photo"
+                              src={beforePreview}
+                              alt="Preview foto kondisi awal"
+                            />
+                          )}
+
+                          {beforePhoto && (
+                            <p className="detail-action-info">
+                              File dipilih: {beforePhoto.name}
+                            </p>
+                          )}
+
+                          <button
+                            type="button"
+                            className="detail-action-button detail-action-primary"
+                            disabled={isSaving || !beforePhoto}
+                            onClick={() => handleUploadPhoto('PROGRESS')}
+                          >
+                            <Upload size={17} />
+                            Unggah Foto Kondisi Awal
+                          </button>
+                        </>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      className="detail-action-button detail-action-primary"
+                      disabled={isSaving || !beforePhotoUploaded}
+                      onClick={() => handleUpdateStatus('DITANGANI')}
+                    >
+                      <Wrench size={17} />
+                      Mulai Pengerjaan
+                    </button>
+
+                    {!beforePhotoUploaded && (
+                      <p className="detail-action-info">
+                        Unggah foto kondisi awal terlebih dahulu untuk
+                        mengaktifkan tombol mulai pengerjaan.
+                      </p>
+                    )}
+                  </div>
                 )}
 
                 {status === 'DITANGANI' && (
-                  <button
-                    type="button"
-                    className="detail-action-button detail-action-primary"
-                    disabled={isSaving}
-                    onClick={() => handleUpdateStatus('SELESAI')}
-                  >
-                    <CheckCircle2 size={17} />
-                    Tandai Selesai
-                  </button>
+                  <div className="detail-action-list">
+                    <div className="detail-form-group">
+                      <label htmlFor="completionDescription">
+                        Catatan penyelesaian pekerjaan
+                      </label>
+
+                      <textarea
+                        id="completionDescription"
+                        value={completionDescription}
+                        onChange={(event) =>
+                          setCompletionDescription(event.target.value)
+                        }
+                        placeholder="Jelaskan pekerjaan yang sudah dilakukan, hasilnya, dan kondisi akhir lokasi..."
+                        rows={5}
+                        minLength={10}
+                        maxLength={2000}
+                        disabled={isSaving || completionPhotoUploaded}
+                      />
+
+                      <small>
+                        {completionDescription.trim().length}/2000 karakter.
+                        Minimal 10 karakter.
+                      </small>
+                    </div>
+
+                    <div className="detail-form-group">
+                      <label>Foto setelah pengerjaan</label>
+
+                      {completionPhotoUploaded ? (
+                        <p className="detail-action-info">
+                          <CheckCircle2 size={17} />
+                          Foto penyelesaian sudah diunggah.
+                        </p>
+                      ) : (
+                        <>
+                          <label
+                            htmlFor="completionPhoto"
+                            className="detail-action-button"
+                          >
+                            <Upload size={17} />
+                            Pilih Foto Penyelesaian
+                          </label>
+
+                          <input
+                            id="completionPhoto"
+                            type="file"
+                            accept="image/*"
+                            hidden
+                            disabled={isSaving}
+                            onChange={(event) =>
+                              handleSelectPhoto(
+                                event.target.files?.[0],
+                                'COMPLETION',
+                              )
+                            }
+                          />
+
+                          {completionPreview && (
+                            <img
+                              className="detail-report-photo"
+                              src={completionPreview}
+                              alt="Preview foto penyelesaian"
+                            />
+                          )}
+
+                          {completionPhoto && (
+                            <p className="detail-action-info">
+                              File dipilih: {completionPhoto.name}
+                            </p>
+                          )}
+
+                          <button
+                            type="button"
+                            className="detail-action-button detail-action-primary"
+                            disabled={
+                              isSaving ||
+                              !completionPhoto ||
+                              completionDescription.trim().length < 10
+                            }
+                            onClick={() => handleUploadPhoto('COMPLETION')}
+                          >
+                            <Upload size={17} />
+                            Simpan Foto dan Catatan
+                          </button>
+                        </>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      className="detail-action-button detail-action-primary"
+                      disabled={isSaving || !completionPhotoUploaded}
+                      onClick={() => handleUpdateStatus('SELESAI')}
+                    >
+                      <CheckCircle2 size={17} />
+                      Tandai Selesai
+                    </button>
+
+                    {!completionPhotoUploaded && (
+                      <p className="detail-action-info">
+                        Foto dan catatan penyelesaian harus disimpan terlebih
+                        dahulu sebelum laporan dapat diselesaikan.
+                      </p>
+                    )}
+
+                    <div className="detail-form-group">
+                      <label htmlFor="cancellationReason">
+                        Alasan pembatalan pengerjaan
+                      </label>
+                      <textarea
+                        id="cancellationReason"
+                        value={cancellationReason}
+                        onChange={(event) =>
+                          setCancellationReason(event.target.value)
+                        }
+                        placeholder="Jelaskan kendala yang menyebabkan pengerjaan tidak dapat dilanjutkan..."
+                        rows={3}
+                        minLength={10}
+                        maxLength={2000}
+                        disabled={isSaving}
+                      />
+                      <small>
+                        {cancellationReason.trim().length}/2000 karakter.
+                        Minimal 10 karakter.
+                      </small>
+                      <button
+                        type="button"
+                        className="detail-action-button detail-action-danger"
+                        disabled={
+                          isSaving ||
+                          cancellationReason.trim().length < 10
+                        }
+                        onClick={() => handleUpdateStatus('DITUGASKAN')}
+                      >
+                        <XCircle size={17} />
+                        Batalkan Pengerjaan
+                      </button>
+                    </div>
+                  </div>
                 )}
 
                 {status === 'SELESAI' && (
@@ -663,7 +1091,6 @@ function DetailLaporan() {
               </section>
             )}
 
-            {/* TIMELINE */}
             <section className="detail-timeline-card">
               <div className="detail-section-heading">
                 <div>
