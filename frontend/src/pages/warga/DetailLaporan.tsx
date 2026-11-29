@@ -29,7 +29,6 @@ type ReportStatus =
   | 'SELESAI'
   | 'DITOLAK'
 
-// Urutan tahapan mengikuti alur laporan pada backend.
 const progressSteps = [
   {
     status: 'BARU',
@@ -63,7 +62,6 @@ const progressSteps = [
   },
 ]
 
-// Mengubah kode status menjadi label yang mudah dipahami warga.
 function getStatusLabel(status: ReportStatus): string {
   switch (status) {
     case 'BARU':
@@ -81,7 +79,6 @@ function getStatusLabel(status: ReportStatus): string {
   }
 }
 
-// Mengambil class CSS berdasarkan status laporan.
 function getStatusClass(status: ReportStatus): string {
   switch (status) {
     case 'BARU':
@@ -99,9 +96,19 @@ function getStatusClass(status: ReportStatus): string {
   }
 }
 
-// Mengubah tanggal menjadi format Indonesia.
-function formatDate(date: string) {
-  return new Date(date).toLocaleDateString('id-ID', {
+// Mengubah tanggal menjadi format Indonesia dengan validasi.
+function formatDate(date: string | null | undefined): string {
+  if (!date) {
+    return '-'
+  }
+
+  const parsedDate = new Date(date)
+
+  if (Number.isNaN(parsedDate.getTime())) {
+    return '-'
+  }
+
+  return parsedDate.toLocaleDateString('id-ID', {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
@@ -116,11 +123,15 @@ function DetailLaporan() {
   const [message, setMessage] = useState('')
   const [photoError, setPhotoError] = useState(false)
 
-  // Mengambil detail laporan dari backend.
   useEffect(() => {
     let isMounted = true
 
     const fetchReport = async () => {
+      setIsLoading(true)
+      setReport(null)
+      setMessage('')
+      setPhotoError(false)
+
       if (!id || !/^\d+$/.test(id) || Number(id) <= 0) {
         setMessage('ID laporan tidak valid.')
         setIsLoading(false)
@@ -132,7 +143,6 @@ function DetailLaporan() {
 
         if (isMounted) {
           setReport(data)
-          setPhotoError(false)
         }
       } catch (error) {
         if (isMounted) {
@@ -189,7 +199,6 @@ function DetailLaporan() {
   const status = report.status as ReportStatus
   const isRejected = status === 'DITOLAK'
 
-  // Menentukan posisi laporan pada timeline.
   const currentStep = progressSteps.findIndex(
     (step) => step.status === status,
   )
@@ -230,7 +239,6 @@ function DetailLaporan() {
 
             <h2>{report.title}</h2>
 
-            {/* Menampilkan foto bukti laporan dari signed URL Supabase. */}
             <div style={{ marginBottom: 22 }}>
               <div
                 style={{

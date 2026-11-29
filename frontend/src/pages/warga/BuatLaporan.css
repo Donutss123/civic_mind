@@ -517,3 +517,48 @@
     padding: 0 11px;
   }
 }
+
+
+.report-message-error {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.report-message-success {
+  border-color: #a7f3d0;
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.report-message-info {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.report-submit-button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  transform: none;
+}
+
+
+/* Informasi foto yang dipilih */
+.report-photo-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+
+.report-photo-info strong {
+  color: #294a39;
+  font-size: 12px;
+}
+
+.report-photo-info small {
+  color: #84958a;
+  font-size: 11px;
+}

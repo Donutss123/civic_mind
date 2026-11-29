@@ -1,20 +1,21 @@
 
-const API_URL = 'http://localhost:5000/api'
+const API_BASE_URL = (
+  import.meta.env.VITE_API_URL || 'http://localhost:5000'
+).replace(/\/+$/, '')
 
-// Tipe data kategori laporan.
+const API_URL = `${API_BASE_URL}/api`
+
 export interface Category {
   id: string
   name: string
   description: string
 }
 
-// Tipe data petugas untuk pilihan penugasan admin.
 export interface Petugas {
   id: string
   name: string
 }
 
-// Data yang dikirim warga saat membuat laporan.
 export interface ReportPayload {
   category_id: number
   title: string
@@ -23,7 +24,6 @@ export interface ReportPayload {
   photo: File
 }
 
-// Enam status resmi sesuai alur proposal CivicMind.
 export type ReportStatus =
   | 'BARU'
   | 'DITOLAK'
@@ -32,7 +32,6 @@ export type ReportStatus =
   | 'DITANGANI'
   | 'SELESAI'
 
-// Struktur data laporan dari backend.
 export interface ReportData {
   id: string
   user_id: string
@@ -51,7 +50,47 @@ export interface ReportData {
   updated_at: string
 }
 
-// Mengambil token sesi pengguna untuk autentikasi API.
+export interface ReportPagination {
+  page: number
+  limit: number
+  total: number
+  totalPages: number
+}
+
+export interface PaginatedReports {
+  reports: ReportData[]
+  pagination: ReportPagination
+}
+
+export interface ReportStatistics {
+  summary: {
+    total: number
+    baru: number
+    ditolak: number
+    terverifikasi: number
+    ditugaskan: number
+    ditangani: number
+    selesai: number
+  }
+  byCategory: {
+    id: string | null
+    name: string | null
+    total: number
+  }[]
+  byMonth: {
+    year: number
+    month: number
+    total: number
+  }[]
+}
+
+interface ApiResponse<T> {
+  success: boolean
+  message: string
+  data: T
+  pagination?: ReportPagination
+}
+
 function getAuthHeaders() {
   const token = localStorage.getItem('civicmind_token')
 
@@ -65,40 +104,41 @@ function getAuthHeaders() {
   }
 }
 
-// Mengambil kategori aktif dari backend.
+async function readResponse<T>(response: Response): Promise<ApiResponse<T>> {
+  const result = await response.json().catch(() => null)
+
+  if (!response.ok) {
+    throw new Error(
+      result?.message || 'Terjadi kesalahan saat menghubungi server.',
+    )
+  }
+
+  return result as ApiResponse<T>
+}
+
 export async function getCategories(): Promise<Category[]> {
   const response = await fetch(`${API_URL}/categories`, {
     method: 'GET',
     headers: getAuthHeaders(),
   })
 
-  const result = await response.json()
-
-  if (!response.ok) {
-    throw new Error(result.message || 'Gagal mengambil kategori.')
-  }
-
+  const result = await readResponse<Category[]>(response)
   return result.data
 }
 
-// Mengambil daftar petugas untuk kebutuhan penugasan admin.
 export async function getPetugas(): Promise<Petugas[]> {
   const response = await fetch(`${API_URL}/users/petugas`, {
     method: 'GET',
     headers: getAuthHeaders(),
   })
 
-  const result = await response.json()
-
-  if (!response.ok) {
-    throw new Error(result.message || 'Gagal mengambil daftar petugas.')
-  }
-
+  const result = await readResponse<Petugas[]>(response)
   return result.data
 }
 
-// Mengirim laporan baru beserta foto ke backend.
-export async function createReport(payload: ReportPayload) {
+export async function createReport(
+  payload: ReportPayload,
+): Promise<ReportData> {
   const token = localStorage.getItem('civicmind_token')
 
   if (!token) {
@@ -121,52 +161,72 @@ export async function createReport(payload: ReportPayload) {
     body: formData,
   })
 
-  const result = await response.json()
-
-  if (!response.ok) {
-    throw new Error(result.message || 'Gagal mengirim laporan.')
-  }
-
-  return result
+  const result = await readResponse<ReportData>(response)
+  return result.data
 }
 
-// Mengambil daftar laporan sesuai hak akses pengguna.
-export async function getReports(): Promise<ReportData[]> {
-  const response = await fetch(`${API_URL}/reports`, {
+// Mengambil laporan dengan pagination server-side.
+export async function getReportsPaginated(
+  page = 1,
+  limit = 5,
+): Promise<PaginatedReports> {
+  const params = new URLSearchParams({
+    page: String(page),
+    limit: String(limit),
+  })
+
+  const response = await fetch(
+    `${API_URL}/reports?${params.toString()}`,
+    {
+      method: 'GET',
+      headers: getAuthHeaders(),
+    },
+  )
+
+  const result = await readResponse<ReportData[]>(response)
+
+  return {
+    reports: result.data,
+    pagination: result.pagination ?? {
+      page,
+      limit,
+      total: result.data.length,
+      totalPages: result.data.length > 0 ? 1 : 0,
+    },
+  }
+}
+
+// Mengambil statistik keseluruhan laporan sesuai hak akses role.
+export async function getReportStats(): Promise<ReportStatistics> {
+  const response = await fetch(`${API_URL}/reports/stats`, {
     method: 'GET',
     headers: getAuthHeaders(),
   })
 
-  const result = await response.json()
-
-  if (!response.ok) {
-    throw new Error(result.message || 'Gagal mengambil data laporan.')
-  }
-
+  const result = await readResponse<ReportStatistics>(response)
   return result.data
 }
 
-// Mengambil detail laporan berdasarkan ID.
+// Kompatibilitas fungsi lama: mengembalikan laporan halaman pertama.
+export async function getReports(): Promise<ReportData[]> {
+  const result = await getReportsPaginated(1, 5)
+  return result.reports
+}
+
 export async function getReportById(id: string): Promise<ReportData> {
   const response = await fetch(`${API_URL}/reports/${id}`, {
     method: 'GET',
     headers: getAuthHeaders(),
   })
 
-  const result = await response.json()
-
-  if (!response.ok) {
-    throw new Error(result.message || 'Gagal mengambil detail laporan.')
-  }
-
+  const result = await readResponse<ReportData>(response)
   return result.data
 }
 
-// Memperbarui status laporan, termasuk alasan jika laporan ditolak.
 export async function updateReportStatus(
   id: string,
   status: ReportStatus,
-  rejection_reason?: string
+  rejection_reason?: string,
 ): Promise<ReportData> {
   const response = await fetch(`${API_URL}/reports/${id}/status`, {
     method: 'PATCH',
@@ -177,19 +237,13 @@ export async function updateReportStatus(
     }),
   })
 
-  const result = await response.json()
-
-  if (!response.ok) {
-    throw new Error(result.message || 'Gagal memperbarui status laporan.')
-  }
-
+  const result = await readResponse<ReportData>(response)
   return result.data
 }
 
-// Menugaskan laporan terverifikasi kepada petugas.
 export async function assignReport(
   id: string,
-  assigned_to: number
+  assigned_to: number,
 ): Promise<ReportData> {
   const response = await fetch(`${API_URL}/reports/${id}/assign`, {
     method: 'PATCH',
@@ -197,11 +251,6 @@ export async function assignReport(
     body: JSON.stringify({ assigned_to }),
   })
 
-  const result = await response.json()
-
-  if (!response.ok) {
-    throw new Error(result.message || 'Gagal menugaskan laporan.')
-  }
-
+  const result = await readResponse<ReportData>(response)
   return result.data
 }

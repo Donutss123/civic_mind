@@ -1,5 +1,9 @@
+
 import { Router } from "express";
-import { getPetugas } from "../controllers/users.controller";
+import {
+  getPetugas,
+  updateMyProfile
+} from "../controllers/users.controller";
 import {
   authenticateToken,
   authorizeRole
@@ -13,6 +17,14 @@ router.get(
   authenticateToken,
   authorizeRole("admin"),
   getPetugas
+);
+
+// Memperbarui profil warga yang sedang login
+router.patch(
+  "/me",
+  authenticateToken,
+  authorizeRole("warga"),
+  updateMyProfile
 );
 
 export default router;

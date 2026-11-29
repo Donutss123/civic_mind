@@ -1,132 +1,170 @@
 
-// Tipe data pengguna yang dikirim backend.
+const API_URL = 'http://localhost:5000/api'
+
 export interface AuthUser {
-  id: number | string
+  id: string
   name: string
   email: string
-  role: 'warga' | 'admin' | 'petugas'
+  role: 'warga' | 'petugas' | 'admin'
 }
 
-// Tipe respons endpoint registrasi.
-interface RegisterResponse {
+type User = AuthUser
+
+interface ApiResponse<T> {
   success: boolean
   message: string
-  data?: AuthUser
+  data: T
 }
 
-// Tipe respons endpoint login.
+interface LoginPayload {
+  email: string
+  password: string
+}
+
+interface RegisterPayload {
+  name: string
+  email: string
+  password: string
+}
+
 interface LoginResponse {
-  success: boolean
-  message: string
-  data?: {
-    token: string
-    user: AuthUser
-  }
+  token: string
+  user: User
 }
 
-// Tipe respons endpoint pemeriksaan sesi.
-interface CurrentUserResponse {
-  success: boolean
-  message: string
-  data: AuthUser
-}
-
-// Alamat backend dari konfigurasi environment frontend.
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000'
-
-// Membaca pesan error dari backend.
-async function readError(response: Response): Promise<string> {
-  const result = await response.json().catch(() => null)
-  return result?.message || 'Terjadi kesalahan saat menghubungi server.'
-}
-
-// Mengirim data pendaftaran warga ke backend.
-export async function registerUser(data: {
+export interface UpdateProfilePayload {
   name: string
   email: string
-  password: string
-}): Promise<RegisterResponse> {
-  const response = await fetch(`${API_URL}/api/auth/register`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(data),
-  })
-
-  if (!response.ok) {
-    throw new Error(await readError(response))
-  }
-
-  return response.json()
 }
 
-// Mengirim email dan password untuk login.
-export async function loginUser(data: {
-  email: string
-  password: string
-}): Promise<LoginResponse> {
-  const response = await fetch(`${API_URL}/api/auth/login`, {
-    method: 'POST',
+// Mengirim request ke backend.
+async function request<T>(
+  endpoint: string,
+  options: RequestInit = {},
+): Promise<ApiResponse<T>> {
+  const response = await fetch(`${API_URL}${endpoint}`, {
+    ...options,
     headers: {
       'Content-Type': 'application/json',
+      ...options.headers,
     },
-    body: JSON.stringify(data),
   })
 
+  const result = await response.json().catch(() => null)
+
   if (!response.ok) {
-    throw new Error(await readError(response))
+    throw new Error(
+      result?.message || 'Terjadi kesalahan pada server.',
+    )
   }
 
-  return response.json()
+  if (!result) {
+    throw new Error('Respons server tidak valid.')
+  }
+
+  return result as ApiResponse<T>
 }
 
-// Menyimpan token dan informasi pengguna setelah login.
-export function saveSession(token: string, user: AuthUser) {
+// Mendaftarkan akun warga baru.
+export async function registerUser(payload: RegisterPayload) {
+  return request<User>('/auth/register', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+// Login dan mengambil token autentikasi.
+export async function loginUser(payload: LoginPayload) {
+  return request<LoginResponse>('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+// Menyimpan token dan informasi pengguna.
+export function saveSession(token: string, user: User) {
   localStorage.setItem('civicmind_token', token)
   localStorage.setItem('civicmind_user', JSON.stringify(user))
 }
 
-// Mengambil token yang tersimpan.
-export function getToken(): string | null {
+// Mengambil token autentikasi.
+export function getToken() {
   return localStorage.getItem('civicmind_token')
 }
 
-// Menghapus sesi pengguna.
-export function clearSession() {
-  localStorage.removeItem('civicmind_token')
-  localStorage.removeItem('civicmind_user')
-}
+// Mengambil informasi pengguna dari penyimpanan lokal.
+export function getStoredUser(): User | null {
+  const storedUser = localStorage.getItem('civicmind_user')
 
-// Memeriksa token dan mengambil data pengguna dari backend.
-export async function getCurrentUser(): Promise<AuthUser | null> {
-  const token = getToken()
+  if (!storedUser) return null
 
-  if (!token) {
+  try {
+    return JSON.parse(storedUser) as User
+  } catch {
+    localStorage.removeItem('civicmind_user')
     return null
   }
+}
 
-  const response = await fetch(`${API_URL}/api/auth/me`, {
-    method: 'GET',
+// Mengambil profil terbaru dari backend.
+export async function getCurrentUser(): Promise<User | null> {
+  const token = getToken()
+
+  if (!token) return null
+
+  const response = await request<User>('/auth/me', {
     headers: {
       Authorization: `Bearer ${token}`,
     },
   })
 
-  // Token tidak valid atau sudah kedaluwarsa.
-  if (response.status === 401) {
-    clearSession()
+  if (!response.success || !response.data) {
     return null
   }
 
-  if (!response.ok) {
-    throw new Error(await readError(response))
+  saveSession(token, response.data)
+
+  return response.data
+}
+
+// Memperbarui profil warga yang sedang login.
+export async function updateMyProfile(
+  payload: UpdateProfilePayload,
+): Promise<User> {
+  const token = getToken()
+
+  if (!token) {
+    throw new Error('Sesi login tidak ditemukan. Silakan login kembali.')
   }
 
-  const result: CurrentUserResponse = await response.json()
+  const response = await request<User>('/users/me', {
+    method: 'PATCH',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      name: payload.name.trim(),
+      email: payload.email.trim().toLowerCase(),
+    }),
+  })
 
-  // Memperbarui data pengguna berdasarkan respons backend.
-  localStorage.setItem('civicmind_user', JSON.stringify(result.data))
+  if (!response.success || !response.data) {
+    throw new Error(response.message || 'Gagal memperbarui profil.')
+  }
 
-  return result.data
+  // Perbarui data user lokal tanpa mengubah token.
+  saveSession(token, response.data)
+
+  return response.data
+}
+
+// Menghapus sesi pengguna.
+export function logoutUser() {
+  localStorage.removeItem('civicmind_token')
+  localStorage.removeItem('civicmind_user')
+}
+
+// Alias untuk menjaga kompatibilitas dengan pemanggilan lama.
+export function clearSession() {
+  logoutUser()
 }

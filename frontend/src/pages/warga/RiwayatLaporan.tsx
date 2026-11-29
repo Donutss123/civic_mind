@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -15,14 +15,19 @@ import {
   Leaf,
   ShieldCheck,
   UserCheck,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react'
 import {
-  getReports,
+  getReportsPaginated,
   getCategories,
   type ReportData,
   type Category,
+  type ReportPagination,
 } from '../../services/report'
 import './RiwayatLaporan.css'
+
+const PAGE_SIZE = 5
 
 type ReportStatus =
   | 'BARU'
@@ -40,6 +45,7 @@ interface HistoryReport {
   category: string
   location: string
   date: string
+  createdAt: string
   status: ReportStatus
   rejection_reason?: string | null
 }
@@ -54,7 +60,6 @@ const filters: FilterStatus[] = [
   'DITOLAK',
 ]
 
-// Mengubah status backend menjadi status yang digunakan frontend.
 function mapReportStatus(status: string): ReportStatus {
   switch (status) {
     case 'BARU':
@@ -69,7 +74,6 @@ function mapReportStatus(status: string): ReportStatus {
   }
 }
 
-// Mengubah kode status menjadi label yang mudah dipahami warga.
 function getStatusLabel(status: ReportStatus): string {
   switch (status) {
     case 'BARU':
@@ -87,7 +91,6 @@ function getStatusLabel(status: ReportStatus): string {
   }
 }
 
-// Mengambil class CSS berdasarkan status laporan.
 function getStatusClass(status: ReportStatus) {
   switch (status) {
     case 'BARU':
@@ -105,7 +108,6 @@ function getStatusClass(status: ReportStatus) {
   }
 }
 
-// Mengambil ikon berdasarkan status laporan.
 function getStatusIcon(status: ReportStatus) {
   switch (status) {
     case 'BARU':
@@ -123,9 +125,14 @@ function getStatusIcon(status: ReportStatus) {
   }
 }
 
-// Mengubah tanggal backend menjadi format Indonesia.
 function formatDate(date: string) {
-  return new Date(date).toLocaleDateString('id-ID', {
+  const parsedDate = new Date(date)
+
+  if (Number.isNaN(parsedDate.getTime())) {
+    return 'Tanggal tidak tersedia'
+  }
+
+  return parsedDate.toLocaleDateString('id-ID', {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
@@ -137,45 +144,79 @@ function RiwayatLaporan() {
   const [activeFilter, setActiveFilter] =
     useState<FilterStatus>('SEMUA')
   const [search, setSearch] = useState('')
+  const [categories, setCategories] = useState<Category[]>([])
+  const [pagination, setPagination] = useState<ReportPagination>({
+    page: 1,
+    limit: PAGE_SIZE,
+    total: 0,
+    totalPages: 0,
+  })
+  const [currentPage, setCurrentPage] = useState(1)
   const [isLoading, setIsLoading] = useState(true)
   const [message, setMessage] = useState('')
 
-  // Mengambil laporan dan kategori dari backend.
+  useEffect(() => {
+    let isMounted = true
+
+    const fetchCategories = async () => {
+      try {
+        const categoryData = await getCategories()
+
+        if (isMounted) {
+          setCategories(categoryData)
+        }
+      } catch (error) {
+        console.error('Gagal mengambil kategori:', error)
+      }
+    }
+
+    void fetchCategories()
+
+    return () => {
+      isMounted = false
+    }
+  }, [])
+
   useEffect(() => {
     let isMounted = true
 
     const fetchReports = async () => {
+      setIsLoading(true)
+      setMessage('')
+
       try {
-        const [reportData, categoryData] = await Promise.all([
-          getReports(),
-          getCategories(),
-        ])
+        const result = await getReportsPaginated(
+          currentPage,
+          PAGE_SIZE,
+        )
 
         if (!isMounted) return
 
-        // Membuat pemetaan ID kategori ke nama kategori.
         const categoryMap = new Map<string, string>(
-          categoryData.map((category: Category) => [
+          categories.map((category: Category) => [
             String(category.id),
             category.name,
           ]),
         )
 
-        // Mengubah response backend menjadi data tampilan.
-        const formattedReports: HistoryReport[] = reportData.map(
+        const formattedReports: HistoryReport[] = result.reports.map(
           (report: ReportData) => ({
             id: String(report.id),
             title: report.title,
             category:
-              categoryMap.get(String(report.category_id)) || 'Lainnya',
+              report.category_name ||
+              categoryMap.get(String(report.category_id)) ||
+              'Lainnya',
             location: report.location,
             date: formatDate(report.created_at),
+            createdAt: report.created_at,
             status: mapReportStatus(report.status),
             rejection_reason: report.rejection_reason,
           }),
         )
 
         setReports(formattedReports)
+        setPagination(result.pagination)
       } catch (error) {
         if (isMounted) {
           setMessage(
@@ -185,35 +226,55 @@ function RiwayatLaporan() {
           )
         }
       } finally {
-        if (isMounted) {
-          setIsLoading(false)
-        }
+        if (isMounted) setIsLoading(false)
       }
     }
 
-    fetchReports()
+    void fetchReports()
 
     return () => {
       isMounted = false
     }
-  }, [])
+  }, [currentPage, categories])
 
-  // Menghitung laporan berdasarkan filter dan pencarian.
-  const filteredReports = reports.filter((report) => {
-    const matchesFilter =
-      activeFilter === 'SEMUA' || report.status === activeFilter
+  const filteredReports = useMemo(() => {
+    const searchText = search.trim().toLowerCase()
 
-    const searchText = search.toLowerCase()
+    return reports.filter((report) => {
+      const matchesFilter =
+        activeFilter === 'SEMUA' || report.status === activeFilter
 
-    const matchesSearch =
-      report.title.toLowerCase().includes(searchText) ||
-      report.id.toLowerCase().includes(searchText) ||
-      report.category.toLowerCase().includes(searchText) ||
-      report.location.toLowerCase().includes(searchText) ||
-      getStatusLabel(report.status).toLowerCase().includes(searchText)
+      const matchesSearch =
+        report.title.toLowerCase().includes(searchText) ||
+        report.id.toLowerCase().includes(searchText) ||
+        report.category.toLowerCase().includes(searchText) ||
+        report.location.toLowerCase().includes(searchText) ||
+        getStatusLabel(report.status).toLowerCase().includes(searchText)
 
-    return matchesFilter && matchesSearch
-  })
+      return matchesFilter && matchesSearch
+    })
+  }, [reports, activeFilter, search])
+
+  const handleFilterChange = (filter: FilterStatus) => {
+    setActiveFilter(filter)
+    setCurrentPage(1)
+  }
+
+  const handlePageChange = (page: number) => {
+    if (
+      page < 1 ||
+      page > pagination.totalPages ||
+      page === currentPage
+    ) {
+      return
+    }
+
+    setCurrentPage(page)
+  }
+
+  const startItem =
+    pagination.total === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1
+  const endItem = Math.min(currentPage * PAGE_SIZE, pagination.total)
 
   return (
     <main className="history-page">
@@ -254,10 +315,10 @@ function RiwayatLaporan() {
           </div>
           <div>
             <span>Total laporan</span>
-            <strong>{reports.length}</strong>
+            <strong>{isLoading ? '—' : pagination.total}</strong>
           </div>
           <div className="history-summary-note">
-            Data laporan dari database CivicMind
+            Total seluruh laporan dari database CivicMind
           </div>
         </section>
 
@@ -275,8 +336,8 @@ function RiwayatLaporan() {
               type="search"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Cari judul, kategori, atau lokasi..."
-              aria-label="Cari laporan"
+              placeholder="Cari judul, kategori, atau lokasi di halaman ini..."
+              aria-label="Cari laporan di halaman ini"
             />
           </div>
 
@@ -289,7 +350,7 @@ function RiwayatLaporan() {
                   activeFilter === filter ? 'active' : ''
                 }`}
                 aria-pressed={activeFilter === filter}
-                onClick={() => setActiveFilter(filter)}
+                onClick={() => handleFilterChange(filter)}
               >
                 {filter === 'SEMUA'
                   ? 'Semua'
@@ -300,7 +361,13 @@ function RiwayatLaporan() {
 
           <div className="history-results">
             <span>
-              Menampilkan <strong>{filteredReports.length}</strong> laporan
+              Menampilkan{' '}
+              <strong>{isLoading ? '—' : filteredReports.length}</strong>
+              {' '}dari{' '}
+              <strong>{pagination.total}</strong> laporan
+              {!isLoading && pagination.total > 0 && (
+                <> ({startItem}–{endItem})</>
+              )}
             </span>
           </div>
 
@@ -360,7 +427,6 @@ function RiwayatLaporan() {
                       </span>
                     </div>
 
-                    {/* Menampilkan alasan jika laporan ditolak admin. */}
                     {report.status === 'DITOLAK' &&
                       report.rejection_reason && (
                         <div className="history-rejection-reason">
@@ -380,13 +446,43 @@ function RiwayatLaporan() {
                 <div>
                   <FileText size={27} />
                 </div>
-                <strong>Laporan tidak ditemukan</strong>
+                <strong>Laporan tidak ditemukan di halaman ini</strong>
                 <p>
                   Coba ubah kata pencarian atau pilih filter status lainnya.
                 </p>
               </div>
             )}
           </div>
+
+          {pagination.totalPages > 1 && (
+            <div className="history-pagination">
+              <span>
+                Halaman {pagination.page} dari {pagination.totalPages}
+              </span>
+
+              <div className="history-pagination-actions">
+                <button
+                  type="button"
+                  onClick={() => handlePageChange(currentPage - 1)}
+                  disabled={currentPage <= 1 || isLoading}
+                >
+                  <ChevronLeft size={18} />
+                  Sebelumnya
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handlePageChange(currentPage + 1)}
+                  disabled={
+                    currentPage >= pagination.totalPages || isLoading
+                  }
+                >
+                  Berikutnya
+                  <ChevronRight size={18} />
+                </button>
+              </div>
+            </div>
+          )}
         </section>
 
         <footer className="history-footer">

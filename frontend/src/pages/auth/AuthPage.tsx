@@ -312,23 +312,6 @@ function AuthPage({ mode }: AuthPageProps) {
             )}
 
             {/* Role pendaftaran publik dibatasi untuk warga. */}
-            {isRegister && (
-              <div className="auth-field">
-                <label htmlFor="role">Daftar sebagai</label>
-                <select
-                  id="role"
-                  name="role"
-                  value={form.role}
-                  onChange={handleChange}
-                  className="auth-select"
-                >
-                  <option value="warga">Warga</option>
-                </select>
-                <span className="auth-field-hint">
-                  Akun admin dan petugas dibuat oleh pengelola.
-                </span>
-              </div>
-            )}
 
             {/* Menampilkan hasil validasi form. */}
             {message && (

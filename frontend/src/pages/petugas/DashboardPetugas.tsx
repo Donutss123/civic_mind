@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
@@ -15,34 +14,41 @@ import {
   ArrowUpRight,
   Menu,
   RefreshCw,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react'
 
 import { clearSession, getCurrentUser, type AuthUser } from '../../services/auth'
 import {
-  getReports,
+  getReportsPaginated,
+  getReportStats,
   updateReportStatus,
   type ReportData,
+  type ReportPagination,
+  type ReportStatistics,
 } from '../../services/report'
 
 import './DashboardPetugas.css'
 
-// Mengubah status backend menjadi label dashboard.
+const ITEMS_PER_PAGE = 5
+
+// Mengubah status backend menjadi label yang mudah dipahami petugas.
 function getStatusLabel(status: string) {
   switch (status) {
     case 'BARU':
-      return 'BARU'
+      return 'Menunggu Verifikasi'
     case 'TERVERIFIKASI':
-      return 'TERVERIFIKASI'
+      return 'Terverifikasi'
     case 'DITUGASKAN':
-      return 'DITUGASKAN'
+      return 'Menunggu Petugas'
     case 'DITANGANI':
-      return 'DITANGANI'
+      return 'Sedang Ditangani'
     case 'SELESAI':
-      return 'SELESAI'
+      return 'Selesai'
     case 'DITOLAK':
-      return 'DITOLAK'
+      return 'Ditolak'
     default:
-      return status.toUpperCase()
+      return status
   }
 }
 
@@ -54,7 +60,6 @@ function getStatusClass(status: string) {
       return 'admin-status-new'
     case 'TERVERIFIKASI':
     case 'DITUGASKAN':
-      return 'admin-status-progress'
     case 'DITANGANI':
       return 'admin-status-progress'
     case 'SELESAI':
@@ -66,11 +71,23 @@ function getStatusClass(status: string) {
 
 // Mengubah tanggal menjadi format Indonesia.
 function formatDate(date: string) {
-  return new Date(date).toLocaleDateString('id-ID', {
+  const parsedDate = new Date(date)
+
+  if (Number.isNaN(parsedDate.getTime())) {
+    return 'Tanggal tidak tersedia'
+  }
+
+  return parsedDate.toLocaleDateString('id-ID', {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
   })
+}
+
+// Mengambil nilai waktu yang aman untuk pengurutan.
+function getTimestamp(date: string) {
+  const timestamp = new Date(date).getTime()
+  return Number.isNaN(timestamp) ? 0 : timestamp
 }
 
 // Komponen kartu statistik.
@@ -82,7 +99,7 @@ function StatCard({
   color,
 }: {
   title: string
-  value: number
+  value: number | string
   description: string
   icon: React.ReactNode
   color: string
@@ -104,74 +121,141 @@ function DashboardPetugas() {
 
   const [user, setUser] = useState<AuthUser | null>(null)
   const [reports, setReports] = useState<ReportData[]>([])
+  const [statistics, setStatistics] = useState<ReportStatistics | null>(null)
+  const [pagination, setPagination] = useState<ReportPagination>({
+    page: 1,
+    limit: ITEMS_PER_PAGE,
+    total: 0,
+    totalPages: 0,
+  })
+
+  const [currentPage, setCurrentPage] = useState(1)
   const [isLoading, setIsLoading] = useState(true)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [updatingId, setUpdatingId] = useState<string | null>(null)
   const [errorMessage, setErrorMessage] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
 
-  // Mengambil data petugas dan laporan tugasnya.
-  const fetchDashboardData = async () => {
-    try {
-      setIsLoading(true)
-      setErrorMessage('')
+  // Mengambil data pengguna yang sedang login.
+  useEffect(() => {
+    let isMounted = true
 
-      const [currentUser, reportData] = await Promise.all([
-        getCurrentUser(),
-        getReports(),
+    const fetchUser = async () => {
+      try {
+        const currentUser = await getCurrentUser()
+
+        if (!isMounted) return
+
+        if (!currentUser) {
+          clearSession()
+          navigate('/login', { replace: true })
+          return
+        }
+
+        if (currentUser.role !== 'petugas') {
+          navigate('/login', { replace: true })
+          return
+        }
+
+        setUser(currentUser)
+      } catch (error) {
+        console.error('Gagal mengambil data petugas:', error)
+
+        if (isMounted) {
+          setErrorMessage(
+            error instanceof Error
+              ? error.message
+              : 'Gagal mengambil data pengguna.',
+          )
+        }
+      }
+    }
+
+    void fetchUser()
+
+    return () => {
+      isMounted = false
+    }
+  }, [navigate])
+
+  // Mengambil laporan sesuai halaman dan statistik keseluruhan.
+  const fetchDashboardData = async (page = currentPage) => {
+    setIsLoading(true)
+    setErrorMessage('')
+
+    try {
+      const [reportResult, statsResult] = await Promise.all([
+        getReportsPaginated(page, ITEMS_PER_PAGE),
+        getReportStats(),
       ])
 
-      if (!currentUser || currentUser.role !== 'petugas') {
-        throw new Error('Akun ini bukan akun petugas.')
-      }
+      setReports(
+        Array.isArray(reportResult.reports)
+          ? reportResult.reports
+          : [],
+      )
 
-      setUser(currentUser)
-      setReports(reportData)
+      setPagination(
+        reportResult.pagination ?? {
+          page,
+          limit: ITEMS_PER_PAGE,
+          total: reportResult.reports.length,
+          totalPages: reportResult.reports.length > 0 ? 1 : 0,
+        },
+      )
+
+      setStatistics(statsResult)
     } catch (error) {
-      console.error('Gagal mengambil dashboard petugas:', error)
+      console.error('Gagal mengambil data dashboard petugas:', error)
+
+      setReports([])
+      setStatistics(null)
 
       setErrorMessage(
         error instanceof Error
           ? error.message
-          : 'Gagal mengambil data dashboard.'
+          : 'Gagal mengambil data dashboard.',
       )
     } finally {
       setIsLoading(false)
     }
   }
 
+  // Muat ulang data setiap kali halaman berubah.
   useEffect(() => {
-    fetchDashboardData()
-  }, [])
+    void fetchDashboardData(currentPage)
+  }, [currentPage])
 
-  // Menghitung statistik tugas berdasarkan status.
-  const totalReports = reports.length
+  // Menjaga halaman tetap valid jika jumlah laporan berubah.
+  useEffect(() => {
+    const lastPage = pagination.totalPages
 
-  const waitingReports = reports.filter(
-    (report) => report.status === 'DITUGASKAN'
-  ).length
+    if (currentPage > lastPage && currentPage > 1) {
+      setCurrentPage(lastPage > 0 ? lastPage : 1)
+    }
+  }, [currentPage, pagination.totalPages])
 
-  const processingReports = reports.filter(
-    (report) => report.status === 'DITANGANI'
-  ).length
-
-  const completedReports = reports.filter(
-    (report) => report.status === 'SELESAI'
-  ).length
-
-  // Mengurutkan laporan terbaru.
+  // Mengurutkan laporan pada halaman yang sedang ditampilkan.
   const sortedReports = useMemo(() => {
     return [...reports].sort(
-      (a, b) =>
-        new Date(b.created_at).getTime() -
-        new Date(a.created_at).getTime()
+      (a, b) => getTimestamp(b.created_at) - getTimestamp(a.created_at),
     )
   }, [reports])
+
+  // Statistik berasal dari keseluruhan data backend, bukan halaman aktif.
+  const totalReports = statistics?.summary.total ?? 0
+  const waitingReports = statistics?.summary.ditugaskan ?? 0
+  const processingReports = statistics?.summary.ditangani ?? 0
+  const completedReports = statistics?.summary.selesai ?? 0
+
+  const totalPages = pagination.totalPages
+  const hasPreviousPage = currentPage > 1
+  const hasNextPage = currentPage < totalPages
 
   // Memperbarui status laporan yang ditugaskan.
   const handleUpdateStatus = async (
     reportId: string,
-    status: 'DITANGANI' | 'SELESAI'
+    status: 'DITANGANI' | 'SELESAI',
   ) => {
     try {
       setUpdatingId(reportId)
@@ -183,19 +267,31 @@ function DashboardPetugas() {
       setSuccessMessage(
         status === 'DITANGANI'
           ? 'Laporan berhasil mulai ditangani.'
-          : 'Laporan berhasil diselesaikan.'
+          : 'Laporan berhasil diselesaikan.',
       )
 
-      // Memuat ulang data agar sesuai dengan database.
-      await fetchDashboardData()
+      await fetchDashboardData(currentPage)
     } catch (error) {
       setErrorMessage(
         error instanceof Error
           ? error.message
-          : 'Gagal memperbarui status laporan.'
+          : 'Gagal memperbarui status laporan.',
       )
     } finally {
       setUpdatingId(null)
+    }
+  }
+
+  // Berpindah halaman.
+  const handlePreviousPage = () => {
+    if (hasPreviousPage && !isLoading) {
+      setCurrentPage((previous) => previous - 1)
+    }
+  }
+
+  const handleNextPage = () => {
+    if (hasNextPage && !isLoading) {
+      setCurrentPage((previous) => previous + 1)
     }
   }
 
@@ -321,7 +417,7 @@ function DashboardPetugas() {
             <button
               type="button"
               className="petugas-refresh-button"
-              onClick={fetchDashboardData}
+              onClick={() => void fetchDashboardData(currentPage)}
               disabled={isLoading}
             >
               <RefreshCw size={16} />
@@ -344,7 +440,7 @@ function DashboardPetugas() {
           <section className="admin-stats">
             <StatCard
               title="Total Tugas"
-              value={isLoading ? 0 : totalReports}
+              value={isLoading ? '—' : totalReports}
               description="Semua laporan ditugaskan"
               icon={<FileText size={21} />}
               color="admin-stat-green"
@@ -352,7 +448,7 @@ function DashboardPetugas() {
 
             <StatCard
               title="Menunggu"
-              value={isLoading ? 0 : waitingReports}
+              value={isLoading ? '—' : waitingReports}
               description="Belum mulai ditangani"
               icon={<Clock3 size={21} />}
               color="admin-stat-orange"
@@ -360,7 +456,7 @@ function DashboardPetugas() {
 
             <StatCard
               title="Diproses"
-              value={isLoading ? 0 : processingReports}
+              value={isLoading ? '—' : processingReports}
               description="Sedang ditangani"
               icon={<TrendingUp size={21} />}
               color="admin-stat-blue"
@@ -368,7 +464,7 @@ function DashboardPetugas() {
 
             <StatCard
               title="Selesai"
-              value={isLoading ? 0 : completedReports}
+              value={isLoading ? '—' : completedReports}
               description="Tugas telah diselesaikan"
               icon={<CheckCircle2 size={21} />}
               color="admin-stat-purple"
@@ -388,7 +484,7 @@ function DashboardPetugas() {
               </div>
 
               <span className="admin-view-all">
-                {totalReports} tugas
+                {isLoading ? 'Memuat...' : `${pagination.total} tugas`}
               </span>
             </div>
 
@@ -480,6 +576,41 @@ function DashboardPetugas() {
                 ))
               )}
             </div>
+
+            {!isLoading && totalPages > 0 && (
+              <div className="petugas-pagination">
+                <span className="petugas-pagination-info">
+                  Halaman {currentPage} dari {totalPages}
+                  <span className="petugas-pagination-total">
+                    {' '}· {pagination.total} laporan
+                  </span>
+                </span>
+
+                <div className="petugas-pagination-controls">
+                  <button
+                    type="button"
+                    className="petugas-pagination-button"
+                    onClick={handlePreviousPage}
+                    disabled={!hasPreviousPage || isLoading}
+                    aria-label="Halaman sebelumnya"
+                  >
+                    <ChevronLeft size={17} />
+                    <span>Sebelumnya</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="petugas-pagination-button"
+                    onClick={handleNextPage}
+                    disabled={!hasNextPage || isLoading}
+                    aria-label="Halaman berikutnya"
+                  >
+                    <span>Berikutnya</span>
+                    <ChevronRight size={17} />
+                  </button>
+                </div>
+              </div>
+            )}
           </section>
 
           <section className="admin-bottom-note">

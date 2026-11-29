@@ -22,10 +22,13 @@ import {
   X,
   UserRound,
   RefreshCw,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react'
 import { clearSession, getCurrentUser, type AuthUser } from '../../services/auth'
 import {
-  getReports,
+  getReportsPaginated,
+  getReportStats,
   getCategories,
   getPetugas,
   updateReportStatus,
@@ -33,10 +36,20 @@ import {
   type ReportData,
   type Category,
   type Petugas,
+  type ReportStatistics,
+  type ReportPagination,
 } from '../../services/report'
 import './DashboardAdmin.css'
 
-// Warna untuk membedakan setiap kategori laporan.
+const PAGE_SIZE = 5
+
+const initialPagination: ReportPagination = {
+  page: 1,
+  limit: PAGE_SIZE,
+  total: 0,
+  totalPages: 0,
+}
+
 const categoryColors = [
   '#07834f',
   '#0e7490',
@@ -45,27 +58,18 @@ const categoryColors = [
   '#db5275',
 ]
 
-// Mengubah status backend menjadi label yang mudah dibaca.
 function getStatusLabel(status: string) {
   switch (status) {
-    case 'BARU':
-      return 'BARU'
-    case 'DITOLAK':
-      return 'DITOLAK'
-    case 'TERVERIFIKASI':
-      return 'TERVERIFIKASI'
-    case 'DITUGASKAN':
-      return 'DITUGASKAN'
-    case 'DITANGANI':
-      return 'DITANGANI'
-    case 'SELESAI':
-      return 'SELESAI'
-    default:
-      return status
+    case 'BARU': return 'BARU'
+    case 'DITOLAK': return 'DITOLAK'
+    case 'TERVERIFIKASI': return 'TERVERIFIKASI'
+    case 'DITUGASKAN': return 'DITUGASKAN'
+    case 'DITANGANI': return 'DITANGANI'
+    case 'SELESAI': return 'SELESAI'
+    default: return status
   }
 }
 
-// Menentukan class CSS berdasarkan status laporan.
 function getStatusClass(status: string) {
   switch (status) {
     case 'BARU':
@@ -84,16 +88,20 @@ function getStatusClass(status: string) {
   }
 }
 
-// Mengubah tanggal menjadi format Indonesia.
 function formatDate(date: string) {
-  return new Date(date).toLocaleDateString('id-ID', {
+  const parsedDate = new Date(date)
+
+  if (Number.isNaN(parsedDate.getTime())) {
+    return 'Tanggal tidak tersedia'
+  }
+
+  return parsedDate.toLocaleDateString('id-ID', {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
   })
 }
 
-// Menghasilkan enam bulan terakhir untuk grafik.
 function getLastSixMonths() {
   const now = new Date()
 
@@ -105,7 +113,6 @@ function getLastSixMonths() {
     )
 
     return {
-      key: `${date.getFullYear()}-${date.getMonth()}`,
       month: date.toLocaleDateString('id-ID', { month: 'short' }),
       year: date.getFullYear(),
       monthIndex: date.getMonth(),
@@ -113,7 +120,6 @@ function getLastSixMonths() {
   })
 }
 
-// Komponen kartu statistik dashboard.
 function StatCard({
   title,
   value,
@@ -122,7 +128,7 @@ function StatCard({
   color,
 }: {
   title: string
-  value: number
+  value: number | string
   description: string
   icon: React.ReactNode
   color: string
@@ -143,149 +149,234 @@ function DashboardAdmin() {
   const navigate = useNavigate()
 
   const [user, setUser] = useState<AuthUser | null>(null)
-  const [reports, setReports] = useState<ReportData[]>([])
+
+  // Data antrean tindakan dan laporan terbaru dipisah.
+  const [actionReports, setActionReports] = useState<ReportData[]>([])
+  const [recentReports, setRecentReports] = useState<ReportData[]>([])
+
+  // Pagination masing-masing daftar memiliki state sendiri.
+  const [actionPage, setActionPage] = useState(1)
+  const [recentPage, setRecentPage] = useState(1)
+
+  const [actionPagination, setActionPagination] =
+    useState<ReportPagination>(initialPagination)
+
+  const [recentPagination, setRecentPagination] =
+    useState<ReportPagination>(initialPagination)
+
+  const [statistics, setStatistics] = useState<ReportStatistics | null>(null)
   const [categories, setCategories] = useState<Category[]>([])
   const [petugas, setPetugas] = useState<Petugas[]>([])
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const [isLoading, setIsLoading] = useState(true)
 
-  // Menyimpan informasi proses dan pesan aksi admin.
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [isActionLoading, setIsActionLoading] = useState(true)
+  const [isRecentLoading, setIsRecentLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
   const [savingReportId, setSavingReportId] = useState<string | null>(null)
+
   const [errorMessage, setErrorMessage] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
 
-  // Menyimpan laporan yang sedang dibuka form penolakannya.
   const [rejectionTarget, setRejectionTarget] = useState<string | null>(null)
   const [rejectionReason, setRejectionReason] = useState('')
 
-  // Menyimpan pilihan petugas untuk setiap laporan.
   const [selectedPetugas, setSelectedPetugas] = useState<
     Record<string, string>
   >({})
 
-  // Mengambil seluruh data dashboard dari backend.
-  const fetchDashboardData = async () => {
-    try {
-      setIsLoading(true)
-      setErrorMessage('')
+  // Memuat data umum dashboard.
+  const fetchBaseData = async () => {
+    const results = await Promise.allSettled([
+      getCurrentUser(),
+      getReportStats(),
+      getCategories(),
+      getPetugas(),
+    ])
 
-      const [currentUser, reportData, categoryData, petugasData] =
-        await Promise.all([
-          getCurrentUser(),
-          getReports(),
-          getCategories(),
-          getPetugas(),
-        ])
+    const errors: string[] = []
+
+    const userResult = results[0]
+
+    if (userResult.status === 'fulfilled') {
+      const currentUser = userResult.value
+
+      if (!currentUser || currentUser.role !== 'admin') {
+        clearSession()
+        navigate('/login', { replace: true })
+        return
+      }
 
       setUser(currentUser)
-      setReports(reportData)
-      setCategories(categoryData)
-      setPetugas(petugasData)
-    } catch (error) {
-      console.error('Gagal mengambil data dashboard admin:', error)
+    } else {
+      errors.push('Data pengguna gagal dimuat.')
+      console.error(userResult.reason)
+    }
 
-      setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : 'Gagal mengambil data dashboard.'
+    const statsResult = results[1]
+
+    if (statsResult.status === 'fulfilled') {
+      setStatistics(statsResult.value)
+    } else {
+      errors.push('Statistik gagal dimuat.')
+      console.error(statsResult.reason)
+    }
+
+    const categoriesResult = results[2]
+
+    if (categoriesResult.status === 'fulfilled') {
+      setCategories(
+        Array.isArray(categoriesResult.value)
+          ? categoriesResult.value
+          : []
       )
-    } finally {
-      setIsLoading(false)
+    } else {
+      errors.push('Kategori gagal dimuat.')
+      console.error(categoriesResult.reason)
+    }
+
+    const petugasResult = results[3]
+
+    if (petugasResult.status === 'fulfilled') {
+      setPetugas(
+        Array.isArray(petugasResult.value)
+          ? petugasResult.value
+          : []
+      )
+    } else {
+      errors.push('Daftar petugas gagal dimuat.')
+      console.error(petugasResult.reason)
+    }
+
+    if (errors.length) {
+      setErrorMessage(errors.join(' '))
     }
   }
 
-  // Memuat data ketika halaman dashboard pertama kali dibuka.
+  // Mengambil halaman antrean secara independen.
+  const fetchActionReports = async () => {
+    setIsActionLoading(true)
+
+    try {
+      const result = await getReportsPaginated(actionPage, PAGE_SIZE)
+
+      setActionReports(
+        Array.isArray(result.reports) ? result.reports : []
+      )
+
+      setActionPagination(result.pagination)
+    } catch (error) {
+      console.error('Gagal mengambil antrean admin:', error)
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : 'Gagal memuat antrean tindakan admin.'
+      )
+    } finally {
+      setIsActionLoading(false)
+    }
+  }
+
+  // Mengambil halaman laporan terbaru secara independen.
+  const fetchRecentReports = async () => {
+    setIsRecentLoading(true)
+
+    try {
+      const result = await getReportsPaginated(recentPage, PAGE_SIZE)
+
+      setRecentReports(
+        Array.isArray(result.reports) ? result.reports : []
+      )
+
+      setRecentPagination(result.pagination)
+    } catch (error) {
+      console.error('Gagal mengambil laporan terbaru:', error)
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : 'Gagal memuat laporan terbaru.'
+      )
+    } finally {
+      setIsRecentLoading(false)
+    }
+  }
+
   useEffect(() => {
-    fetchDashboardData()
+    void fetchBaseData()
   }, [])
 
-  // Menghitung statistik berdasarkan enam status resmi.
-  const totalReports = reports.length
+  // Perubahan halaman antrean hanya memuat antrean.
+  useEffect(() => {
+    void fetchActionReports()
+  }, [actionPage])
 
-  const waitingReports = reports.filter(
-    (report) => report.status === 'BARU'
-  ).length
+  // Perubahan halaman terbaru hanya memuat daftar terbaru.
+  useEffect(() => {
+    void fetchRecentReports()
+  }, [recentPage])
 
-  const processingReports = reports.filter(
-    (report) =>
-      report.status === 'DITUGASKAN' ||
-      report.status === 'DITANGANI'
-  ).length
+  const summary = statistics?.summary
 
-  const completedReports = reports.filter(
-    (report) => report.status === 'SELESAI'
-  ).length
+  const totalReports = summary?.total ?? 0
+  const waitingReports = summary?.baru ?? 0
 
-  // Menghitung jumlah laporan untuk setiap kategori.
+  const processingReports =
+    (summary?.ditugaskan ?? 0) +
+    (summary?.ditangani ?? 0)
+
+  const completedReports = summary?.selesai ?? 0
+
   const categoryStats = useMemo(() => {
-    return categories.map((category, index) => {
-      const count = reports.filter(
-        (report) => String(report.category_id) === String(category.id)
-      ).length
-
-      const percentage =
-        totalReports > 0
-          ? Math.round((count / totalReports) * 100)
-          : 0
+    return (statistics?.byCategory ?? []).map((item, index) => {
+      const count = item.total
 
       return {
-        name: category.name,
+        name: item.name || 'Tanpa kategori',
         count,
-        percentage,
+        percentage:
+          totalReports > 0
+            ? Math.round((count / totalReports) * 100)
+            : 0,
         color: categoryColors[index % categoryColors.length],
       }
     })
-  }, [categories, reports, totalReports])
+  }, [statistics, totalReports])
 
-  // Menyiapkan data laporan selama enam bulan terakhir.
   const monthlyReports = useMemo(() => {
     const months = getLastSixMonths()
+    const monthlyData = statistics?.byMonth ?? []
 
     return months.map((month) => {
-      const count = reports.filter((report) => {
-        const reportDate = new Date(report.created_at)
-
-        return (
-          reportDate.getFullYear() === month.year &&
-          reportDate.getMonth() === month.monthIndex
-        )
-      }).length
+      const matched = monthlyData.find(
+        (item) =>
+          item.year === month.year &&
+          item.month === month.monthIndex + 1
+      )
 
       return {
         month: month.month,
-        value: count,
+        value: matched?.total ?? 0,
       }
     })
-  }, [reports])
+  }, [statistics])
 
-  // Mengurutkan lima laporan terbaru berdasarkan waktu pembuatan.
-  const recentReports = useMemo(() => {
-    return [...reports]
-      .sort(
-        (a, b) =>
-          new Date(b.created_at).getTime() -
-          new Date(a.created_at).getTime()
-      )
-      .slice(0, 5)
-  }, [reports])
-
-  // Mengambil semua laporan yang masih membutuhkan tindakan admin.
   const actionableReports = useMemo(() => {
-    return [...reports]
+    return [...actionReports]
       .filter(
         (report) =>
           report.status === 'BARU' ||
           report.status === 'TERVERIFIKASI'
       )
-      .sort(
-        (a, b) =>
-          new Date(a.created_at).getTime() -
-          new Date(b.created_at).getTime()
-      )
-  }, [reports])
+      .sort((a, b) => {
+        const dateA = new Date(a.created_at).getTime()
+        const dateB = new Date(b.created_at).getTime()
 
-  // Membuat diagram donat berdasarkan distribusi kategori.
+        return (
+          (Number.isNaN(dateA) ? 0 : dateA) -
+          (Number.isNaN(dateB) ? 0 : dateB)
+        )
+      })
+  }, [actionReports])
+
   const donutBackground = useMemo(() => {
     if (totalReports === 0) {
       return 'conic-gradient(#e5eee9 0% 100%)'
@@ -303,7 +394,6 @@ function DashboardAdmin() {
     return `conic-gradient(${segments.join(', ')})`
   }, [categoryStats, totalReports])
 
-  // Mengubah ID kategori menjadi nama kategori.
   const getCategoryName = (report: ReportData) => {
     if (report.category_name) {
       return report.category_name
@@ -316,7 +406,6 @@ function DashboardAdmin() {
     return category?.name || 'Kategori'
   }
 
-  // Mencari nama petugas berdasarkan ID penugasannya.
   const getPetugasName = (assignedTo: string | null) => {
     if (!assignedTo) {
       return 'Belum ditugaskan'
@@ -329,7 +418,43 @@ function DashboardAdmin() {
     return officer?.name || `Petugas #${assignedTo}`
   }
 
-  // Memverifikasi laporan yang masih berstatus BARU.
+  // Pindah halaman antrean tanpa mengubah halaman laporan terbaru.
+  const handleActionPageChange = (page: number) => {
+    if (
+      page < 1 ||
+      page > actionPagination.totalPages ||
+      page === actionPage
+    ) {
+      return
+    }
+
+    setActionPage(page)
+    setRejectionTarget(null)
+    setRejectionReason('')
+  }
+
+  // Pindah halaman laporan terbaru tanpa mengubah antrean.
+  const handleRecentPageChange = (page: number) => {
+    if (
+      page < 1 ||
+      page > recentPagination.totalPages ||
+      page === recentPage
+    ) {
+      return
+    }
+
+    setRecentPage(page)
+  }
+
+  // Memuat ulang kedua daftar setelah aksi admin.
+  const refreshReportLists = async () => {
+    await Promise.all([
+      fetchActionReports(),
+      fetchRecentReports(),
+      fetchBaseData(),
+    ])
+  }
+
   const handleVerify = async (reportId: string) => {
     try {
       setIsSaving(true)
@@ -343,7 +468,7 @@ function DashboardAdmin() {
       setRejectionTarget(null)
       setRejectionReason('')
 
-      await fetchDashboardData()
+      await refreshReportLists()
     } catch (error) {
       setErrorMessage(
         error instanceof Error
@@ -356,7 +481,6 @@ function DashboardAdmin() {
     }
   }
 
-  // Menolak laporan dengan alasan minimal lima karakter.
   const handleReject = async (reportId: string) => {
     const reason = rejectionReason.trim()
 
@@ -377,7 +501,7 @@ function DashboardAdmin() {
       setRejectionTarget(null)
       setRejectionReason('')
 
-      await fetchDashboardData()
+      await refreshReportLists()
     } catch (error) {
       setErrorMessage(
         error instanceof Error
@@ -390,7 +514,6 @@ function DashboardAdmin() {
     }
   }
 
-  // Menugaskan laporan terverifikasi kepada petugas yang dipilih.
   const handleAssign = async (reportId: string) => {
     const officerId = selectedPetugas[reportId]
 
@@ -414,7 +537,7 @@ function DashboardAdmin() {
         [reportId]: '',
       }))
 
-      await fetchDashboardData()
+      await refreshReportLists()
     } catch (error) {
       setErrorMessage(
         error instanceof Error
@@ -427,7 +550,6 @@ function DashboardAdmin() {
     }
   }
 
-  // Membuka atau menutup form penolakan laporan.
   const toggleRejectionForm = (reportId: string) => {
     setErrorMessage('')
     setRejectionReason('')
@@ -436,7 +558,6 @@ function DashboardAdmin() {
     )
   }
 
-  // Mengakhiri sesi admin.
   const handleLogout = () => {
     clearSession()
     navigate('/login', { replace: true })
@@ -493,7 +614,8 @@ function DashboardAdmin() {
             </div>
             <strong>Kelola lingkungan bersama</strong>
             <p>
-              Pantau laporan warga dan bantu percepat penanganannya.
+              Pantau laporan warga dan pastikan setiap permasalahan
+              mendapatkan tindak lanjut yang tepat.
             </p>
           </div>
 
@@ -596,28 +718,28 @@ function DashboardAdmin() {
           <section className="admin-stats">
             <StatCard
               title="Total Laporan"
-              value={isLoading ? 0 : totalReports}
+              value={totalReports}
               description="Seluruh laporan masuk"
               icon={<FileText size={21} />}
               color="admin-stat-green"
             />
             <StatCard
               title="Menunggu Verifikasi"
-              value={isLoading ? 0 : waitingReports}
+              value={waitingReports}
               description="Perlu pemeriksaan admin"
               icon={<Clock3 size={21} />}
               color="admin-stat-orange"
             />
             <StatCard
               title="Sedang Ditangani"
-              value={isLoading ? 0 : processingReports}
+              value={processingReports}
               description="Ditugaskan dan diproses"
               icon={<TrendingUp size={21} />}
               color="admin-stat-blue"
             />
             <StatCard
               title="Selesai"
-              value={isLoading ? 0 : completedReports}
+              value={completedReports}
               description="Penanganan diselesaikan"
               icon={<CheckCircle2 size={21} />}
               color="admin-stat-purple"
@@ -681,7 +803,7 @@ function DashboardAdmin() {
                   style={{ background: donutBackground }}
                 >
                   <div className="admin-donut-center">
-                    <strong>{isLoading ? 0 : totalReports}</strong>
+                    <strong>{totalReports}</strong>
                     <span>Laporan</span>
                   </div>
                 </div>
@@ -703,7 +825,7 @@ function DashboardAdmin() {
                     </div>
                   ))}
 
-                  {!isLoading && categoryStats.length === 0 && (
+                  {categoryStats.length === 0 && (
                     <p>Belum ada data kategori.</p>
                   )}
                 </div>
@@ -711,7 +833,7 @@ function DashboardAdmin() {
             </article>
           </section>
 
-          {/* Antrean ini menampilkan semua laporan yang membutuhkan tindakan admin. */}
+          {/* PAGINATION PERTAMA: ANTREAN TINDAKAN ADMIN */}
           <section
             className="admin-panel admin-action-panel"
             id="antrean-admin"
@@ -728,21 +850,23 @@ function DashboardAdmin() {
               <button
                 type="button"
                 className="admin-refresh-button"
-                onClick={fetchDashboardData}
-                disabled={isLoading || isSaving}
+                onClick={refreshReportLists}
+                disabled={isActionLoading || isRecentLoading || isSaving}
               >
                 <RefreshCw size={15} />
                 <span>Perbarui</span>
               </button>
             </div>
 
-            {isLoading ? (
+            {isActionLoading ? (
               <p className="admin-empty-state">Memuat antrean laporan...</p>
             ) : actionableReports.length === 0 ? (
               <div className="admin-empty-state">
                 <CheckCircle2 size={25} />
-                <strong>Tidak ada antrean tindakan.</strong>
-                <span>Semua laporan sudah diproses pada tahap admin.</span>
+                <strong>Tidak ada antrean tindakan di halaman ini.</strong>
+                <span>
+                  Gunakan pagination antrean untuk memeriksa halaman lainnya.
+                </span>
               </div>
             ) : (
               <div className="admin-action-list">
@@ -782,7 +906,6 @@ function DashboardAdmin() {
                         </div>
                       </div>
 
-                      {/* Admin hanya dapat memverifikasi atau menolak laporan BARU. */}
                       {report.status === 'BARU' && (
                         <div className="admin-action-controls">
                           {rejectionTarget === report.id ? (
@@ -842,7 +965,7 @@ function DashboardAdmin() {
 
                               <button
                                 type="button"
-                                className="admin-action-button admin-button-reject-outline"
+                                className="admin-action-button admin-button-reject"
                                 onClick={() => toggleRejectionForm(report.id)}
                                 disabled={isSaving}
                               >
@@ -854,7 +977,6 @@ function DashboardAdmin() {
                         </div>
                       )}
 
-                      {/* Laporan terverifikasi dapat ditugaskan kepada petugas. */}
                       {report.status === 'TERVERIFIKASI' && (
                         <div className="admin-assignment-form">
                           <div className="admin-assignment-label">
@@ -908,9 +1030,46 @@ function DashboardAdmin() {
                 })}
               </div>
             )}
+
+            {actionPagination.totalPages > 1 && (
+              <div className="admin-pagination">
+                <span>
+                  Halaman {actionPage} dari {actionPagination.totalPages}
+                  {' · '}Total {actionPagination.total} laporan
+                </span>
+
+                <div className="admin-pagination-actions">
+                  <button
+                    type="button"
+                    onClick={() => handleActionPageChange(actionPage - 1)}
+                    disabled={
+                      actionPage <= 1 ||
+                      isActionLoading ||
+                      isSaving
+                    }
+                  >
+                    <ChevronLeft size={17} />
+                    Sebelumnya
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleActionPageChange(actionPage + 1)}
+                    disabled={
+                      actionPage >= actionPagination.totalPages ||
+                      isActionLoading ||
+                      isSaving
+                    }
+                  >
+                    Berikutnya
+                    <ChevronRight size={17} />
+                  </button>
+                </div>
+              </div>
+            )}
           </section>
 
-          {/* Daftar ini tetap menampilkan lima laporan terbaru sebagai ringkasan. */}
+          {/* PAGINATION KEDUA: LAPORAN TERBARU */}
           <section
             className="admin-panel admin-recent-panel"
             id="laporan-terbaru"
@@ -918,15 +1077,16 @@ function DashboardAdmin() {
             <div className="admin-panel-heading">
               <div>
                 <h2>Laporan Terbaru</h2>
-                <p>Daftar lima laporan yang paling baru diterima.</p>
+                <p>Menampilkan laporan pada halaman aktif.</p>
               </div>
+
               <span className="admin-view-all">
-                Total {totalReports} laporan
+                {isRecentLoading ? 'Memuat...' : `Total ${recentPagination.total} laporan`}
               </span>
             </div>
 
             <div className="admin-report-list">
-              {isLoading ? (
+              {isRecentLoading ? (
                 <p>Memuat laporan...</p>
               ) : recentReports.length === 0 ? (
                 <p>Belum ada laporan yang masuk.</p>
@@ -982,6 +1142,43 @@ function DashboardAdmin() {
                 ))
               )}
             </div>
+
+            {recentPagination.totalPages > 1 && (
+              <div className="admin-pagination">
+                <span>
+                  Halaman {recentPage} dari {recentPagination.totalPages}
+                  {' · '}Total {recentPagination.total} laporan
+                </span>
+
+                <div className="admin-pagination-actions">
+                  <button
+                    type="button"
+                    onClick={() => handleRecentPageChange(recentPage - 1)}
+                    disabled={
+                      recentPage <= 1 ||
+                      isRecentLoading ||
+                      isSaving
+                    }
+                  >
+                    <ChevronLeft size={17} />
+                    Sebelumnya
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleRecentPageChange(recentPage + 1)}
+                    disabled={
+                      recentPage >= recentPagination.totalPages ||
+                      isRecentLoading ||
+                      isSaving
+                    }
+                  >
+                    Berikutnya
+                    <ChevronRight size={17} />
+                  </button>
+                </div>
+              </div>
+            )}
           </section>
 
           <section className="admin-bottom-note">

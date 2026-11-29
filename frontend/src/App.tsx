@@ -7,6 +7,7 @@ import DashboardWarga from './pages/DashboardWarga'
 import BuatLaporan from './pages/warga/BuatLaporan'
 import RiwayatLaporan from './pages/warga/RiwayatLaporan'
 import DetailLaporan from './pages/warga/DetailLaporan'
+import ProfilWarga from './pages/warga/ProfilWarga'
 import DashboardAdmin from './pages/admin/DashboardAdmin'
 import DashboardPetugas from './pages/petugas/DashboardPetugas'
 import ProtectedRoute from './components/ProtectedRoute'
@@ -58,6 +59,15 @@ function App() {
         />
 
         <Route
+          path="/warga/profil"
+          element={
+            <ProtectedRoute allowedRoles={['warga']}>
+              <ProfilWarga />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
           path="/admin/dashboard"
           element={
             <ProtectedRoute allowedRoles={['admin']}>
@@ -67,17 +77,13 @@ function App() {
         />
 
         <Route
-          path="/preview/admin"
-          element={<DashboardAdmin />}
-          />
-
-        <Route
           path="/petugas/dashboard"
           element={
             <ProtectedRoute allowedRoles={['petugas']}>
               <DashboardPetugas />
             </ProtectedRoute>
-          }/>
+          }
+        />
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

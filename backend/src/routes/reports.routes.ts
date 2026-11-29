@@ -3,6 +3,7 @@ import { Router } from "express";
 import {
   createReport,
   getReports,
+  getReportStats,
   getReportById,
   updateReportStatus,
   assignReport,
@@ -22,8 +23,12 @@ import { uploadPhoto } from "../middleware/upload.middleware";
 
 const router = Router();
 
-// Mengambil laporan sesuai hak akses pengguna.
+// Mengambil laporan sesuai hak akses pengguna dengan pagination.
 router.get("/", authenticateToken, getReports);
+
+// Mengambil statistik keseluruhan laporan.
+// Route ini harus berada sebelum route /:id.
+router.get("/stats", authenticateToken, getReportStats);
 
 // Membuat laporan warga sekaligus menerima satu file foto.
 router.post(

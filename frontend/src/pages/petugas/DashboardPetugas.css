@@ -1,4 +1,3 @@
-
 @import '../admin/DashboardAdmin.css';
 
 /* Styling khusus dashboard petugas. */
@@ -107,6 +106,64 @@
   font-weight: 700;
 }
 
+/* Pagination daftar tugas petugas. */
+.petugas-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 20px;
+  padding-top: 17px;
+  border-top: 1px solid #edf1ee;
+}
+
+.petugas-pagination-info {
+  color: #47564d;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.petugas-pagination-total {
+  color: #87938b;
+  font-weight: 500;
+}
+
+.petugas-pagination-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.petugas-pagination-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 35px;
+  padding: 0 11px;
+  border: 1px solid #dce5df;
+  border-radius: 8px;
+  color: #087c4d;
+  background: #ffffff;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.petugas-pagination-button:hover:not(:disabled) {
+  border-color: #07834f;
+  background: #e8f7ed;
+}
+
+.petugas-pagination-button:disabled {
+  color: #aab4ad;
+  background: #f7f9f7;
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
 @media (max-width: 700px) {
   .petugas-refresh-button {
     min-height: 36px;
@@ -118,5 +175,30 @@
 
   .petugas-actions {
     margin-top: 10px;
+  }
+
+  .petugas-pagination {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .petugas-pagination-controls {
+    width: 100%;
+  }
+
+  .petugas-pagination-button {
+    flex: 1;
+  }
+}
+
+@media (max-width: 420px) {
+  .petugas-pagination-total {
+    display: block;
+    margin-top: 3px;
+  }
+
+  .petugas-pagination-button {
+    padding: 0 8px;
+    font-size: 9px;
   }
 }

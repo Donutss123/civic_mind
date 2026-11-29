@@ -1,5 +1,5 @@
 
-import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -32,8 +32,23 @@ function BuatLaporan() {
   const [photo, setPhoto] = useState<File | null>(null)
   const [preview, setPreview] = useState('')
   const [message, setMessage] = useState('')
+  const [messageType, setMessageType] = useState<'error' | 'success' | 'info'>('info')
 
-  // Mengambil kategori aktif dari backend.
+  const photoInputRef = useRef<HTMLInputElement>(null)
+
+  const showMessage = (
+    text: string,
+    type: 'error' | 'success' | 'info' = 'info',
+  ) => {
+    setMessage(text)
+    setMessageType(type)
+  }
+
+  const clearMessage = () => {
+    setMessage('')
+    setMessageType('info')
+  }
+
   useEffect(() => {
     let isMounted = true
 
@@ -46,10 +61,11 @@ function BuatLaporan() {
         }
       } catch (error) {
         if (isMounted) {
-          setMessage(
+          showMessage(
             error instanceof Error
               ? error.message
               : 'Gagal mengambil data kategori.',
+            'error',
           )
         }
       } finally {
@@ -66,7 +82,6 @@ function BuatLaporan() {
     }
   }, [])
 
-  // Membersihkan URL preview foto ketika preview berubah atau halaman ditinggalkan.
   useEffect(() => {
     return () => {
       if (preview) {
@@ -75,7 +90,6 @@ function BuatLaporan() {
     }
   }, [preview])
 
-  // Memperbarui nilai input form.
   const handleChange = (
     event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
   ) => {
@@ -86,51 +100,55 @@ function BuatLaporan() {
       [name]: value,
     }))
 
-    setMessage('')
+    clearMessage()
   }
 
-  // Memilih kategori berdasarkan ID dari database.
   const handleCategoryChange = (categoryId: string) => {
     setForm((previous) => ({
       ...previous,
       category: categoryId,
     }))
 
-    setMessage('')
+    clearMessage()
   }
 
-  // Memeriksa dan menampilkan foto yang dipilih.
   const handlePhotoChange = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
 
     if (!file) return
 
     if (!['image/jpeg', 'image/png'].includes(file.type)) {
-      setMessage('Format foto harus JPG atau PNG.')
+      showMessage('Format foto harus JPG atau PNG.', 'error')
       event.target.value = ''
       return
     }
 
     if (file.size > 5 * 1024 * 1024) {
-      setMessage('Ukuran foto maksimal 5 MB.')
+      showMessage('Ukuran foto maksimal 5 MB.', 'error')
       event.target.value = ''
       return
     }
 
-    setMessage('')
+    clearMessage()
     setPhoto(file)
     setPreview(URL.createObjectURL(file))
   }
 
-  // Menghapus foto yang sudah dipilih.
   const removePhoto = () => {
     setPhoto(null)
     setPreview('')
+
+    if (photoInputRef.current) {
+      photoInputRef.current.value = ''
+    }
+
+    clearMessage()
   }
 
-  // Memvalidasi dan mengirim laporan beserta foto ke backend.
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+
+    if (isSubmitting) return
 
     if (
       !form.title.trim() ||
@@ -138,32 +156,32 @@ function BuatLaporan() {
       !form.location.trim() ||
       !form.description.trim()
     ) {
-      setMessage('Semua kolom wajib diisi.')
+      showMessage('Semua kolom wajib diisi.', 'error')
       return
     }
 
     if (!photo) {
-      setMessage('Foto bukti laporan wajib diunggah.')
+      showMessage('Foto bukti laporan wajib diunggah.', 'error')
       return
     }
 
     if (form.title.trim().length < 3) {
-      setMessage('Judul laporan minimal 3 karakter.')
+      showMessage('Judul laporan minimal 3 karakter.', 'error')
       return
     }
 
     if (form.description.trim().length < 10) {
-      setMessage('Deskripsi laporan minimal 10 karakter.')
+      showMessage('Deskripsi laporan minimal 10 karakter.', 'error')
       return
     }
 
     if (form.location.trim().length < 3) {
-      setMessage('Lokasi minimal 3 karakter.')
+      showMessage('Lokasi minimal 3 karakter.', 'error')
       return
     }
 
     setIsSubmitting(true)
-    setMessage('')
+    showMessage('Sedang mengirim laporan...', 'info')
 
     try {
       const result = await createReport({
@@ -174,11 +192,11 @@ function BuatLaporan() {
         photo,
       })
 
-      setMessage(
-        `${result.message}. ID laporan: ${result.data.id}`,
+      showMessage(
+        `Laporan berhasil dikirim. ID laporan: ${result.id}`,
+        'success',
       )
 
-      // Mengosongkan form setelah laporan berhasil dibuat.
       setForm({
         title: '',
         category: '',
@@ -188,11 +206,16 @@ function BuatLaporan() {
 
       setPhoto(null)
       setPreview('')
+
+      if (photoInputRef.current) {
+        photoInputRef.current.value = ''
+      }
     } catch (error) {
-      setMessage(
+      showMessage(
         error instanceof Error
           ? error.message
           : 'Gagal mengirim laporan. Silakan coba lagi.',
+        'error',
       )
     } finally {
       setIsSubmitting(false)
@@ -220,6 +243,7 @@ function BuatLaporan() {
             <h1>Buat Laporan</h1>
             <p>Sampaikan masalah di sekitarmu dengan mudah.</p>
           </div>
+
           <div className="create-report-banner-icon">
             <Send size={25} />
           </div>
@@ -280,11 +304,14 @@ function BuatLaporan() {
 
           <div className="report-field">
             <label>Foto bukti</label>
+
             <label className="report-upload-area" htmlFor="photo">
               <ImagePlus size={25} />
               <strong>{photo ? 'Ganti foto' : 'Tambah foto laporan'}</strong>
               <span>JPG atau PNG, maksimal 5 MB</span>
+
               <input
+                ref={photoInputRef}
                 id="photo"
                 type="file"
                 accept="image/png,image/jpeg"
@@ -297,10 +324,17 @@ function BuatLaporan() {
               Foto bukti wajib disertakan dan akan disimpan dengan aman.
             </span>
 
-            {preview && (
+            {preview && photo && (
               <div className="report-photo-preview">
                 <img src={preview} alt="Pratinjau foto laporan" />
-                <span>{photo?.name}</span>
+
+                <span className="report-photo-info">
+                  <strong>{photo.name}</strong>
+                  <small>
+                    {(photo.size / 1024 / 1024).toFixed(2)} MB
+                  </small>
+                </span>
+
                 <button
                   type="button"
                   onClick={removePhoto}
@@ -314,6 +348,7 @@ function BuatLaporan() {
 
           <div className="report-field">
             <label htmlFor="location">Lokasi</label>
+
             <div className="report-input-icon">
               <MapPin size={18} />
               <input
@@ -325,13 +360,17 @@ function BuatLaporan() {
                 required
               />
             </div>
+
             <span className="report-location-note">
               Pastikan lokasi laporan sudah sesuai.
             </span>
           </div>
 
           {message && (
-            <div className="report-form-message" role="alert">
+            <div
+              className={`report-form-message report-message-${messageType}`}
+              role={messageType === 'error' ? 'alert' : 'status'}
+            >
               {message}
             </div>
           )}
@@ -356,25 +395,29 @@ function BuatLaporan() {
             <span>Beranda</span>
           </Link>
 
-          <Link to="/warga/laporan/buat" className="active" aria-current="page">
+          <Link
+            to="/warga/laporan/buat"
+            className="active"
+            aria-current="page"
+          >
             <PlusCircle size={19} />
             <span>Lapor</span>
           </Link>
 
-          <span className="coming-soon">
+          <Link to="/warga/riwayat">
             <ClipboardList size={19} />
             <span>Lacak</span>
-          </span>
+          </Link>
 
-          <span className="coming-soon">
+          <span className="coming-soon" aria-disabled="true">
             <Map size={19} />
             <span>Peta</span>
           </span>
 
-          <span className="coming-soon">
+          <Link to="/warga/profil">
             <UserRound size={19} />
             <span>Akun</span>
-          </span>
+          </Link>
         </nav>
       </div>
     </main>

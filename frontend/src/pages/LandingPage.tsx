@@ -138,10 +138,10 @@ function App() {
               </p>
 
               <div className="hero-actions">
-                <a href="#daftar" className="btn-primary">
+                <Link to="/register" className="btn-cta">
                   <Send size={17} />
                   Buat Laporan
-                </a>
+                </Link>
                 <a href="#panduan" className="btn-outline">
                   Lihat Panduan
                   <ArrowRight size={17} />
@@ -391,8 +391,8 @@ function App() {
 
           <div className="footer-links">
             <h4>Platform</h4>
-            <a href="#masuk">Login</a>
-            <a href="#daftar">Daftar</a>
+            <Link to="/login">Login</Link>
+            <Link to="/register">Daftar</Link>
             <a href="#panduan">Cara Kerja</a>
           </div>
         </div>
