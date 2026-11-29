@@ -1,4 +1,3 @@
-
 import { Request, Response } from "express";
 import { z } from "zod";
 import { pool } from "../config/database";
@@ -130,6 +129,7 @@ export async function getReports(req: Request, res: Response) {
       });
     }
 
+    // Mengambil parameter pagination dari query.
     const pageValue = Number(req.query.page ?? 1);
     const limitValue = Number(req.query.limit ?? 5);
 
@@ -166,6 +166,7 @@ export async function getReports(req: Request, res: Response) {
       });
     }
 
+    // Menghitung total laporan sesuai hak akses pengguna.
     const countResult = await pool.query(
       `SELECT COUNT(*)::int AS total
        FROM public.reports r
@@ -176,6 +177,7 @@ export async function getReports(req: Request, res: Response) {
     const total = Number(countResult.rows[0]?.total ?? 0);
     const totalPages = Math.ceil(total / limit);
 
+    // Mengambil data laporan sesuai halaman.
     const dataParams = [...queryParams, limit, offset];
 
     const result = await pool.query(
@@ -189,6 +191,7 @@ export async function getReports(req: Request, res: Response) {
       dataParams
     );
 
+    // Membuat signed URL untuk setiap foto laporan.
     const reportsWithPhotoUrls = await Promise.all(
       result.rows.map(async (report: any) => ({
         ...report,
