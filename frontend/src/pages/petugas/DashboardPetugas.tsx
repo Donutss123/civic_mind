@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
@@ -32,6 +31,8 @@ import {
 import './DashboardPetugas.css'
 
 const ITEMS_PER_PAGE = 5
+
+type TaskTab = 'active' | 'completed'
 
 function getStatusLabel(status: string) {
   switch (status) {
@@ -126,6 +127,7 @@ function DashboardPetugas() {
   })
 
   const [currentPage, setCurrentPage] = useState(1)
+  const [activeTab, setActiveTab] = useState<TaskTab>('active')
   const [isLoading, setIsLoading] = useState(true)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [updatingId, setUpdatingId] = useState<string | null>(null)
@@ -173,13 +175,21 @@ function DashboardPetugas() {
     }
   }, [navigate])
 
-  const fetchDashboardData = async (page = currentPage) => {
+  const fetchDashboardData = async (
+    page = currentPage,
+    tab: TaskTab = activeTab,
+  ) => {
     setIsLoading(true)
     setErrorMessage('')
 
     try {
+      const reportStatuses =
+        tab === 'active'
+          ? (['DITUGASKAN', 'DITANGANI'] as const)
+          : (['SELESAI'] as const)
+
       const [reportResult, statsResult] = await Promise.all([
-        getReportsPaginated(page, ITEMS_PER_PAGE),
+        getReportsPaginated(page, ITEMS_PER_PAGE, [...reportStatuses]),
         getReportStats(),
       ])
 
@@ -216,8 +226,8 @@ function DashboardPetugas() {
   }
 
   useEffect(() => {
-    void fetchDashboardData(currentPage)
-  }, [currentPage])
+    void fetchDashboardData(currentPage, activeTab)
+  }, [currentPage, activeTab])
 
   useEffect(() => {
     const lastPage = pagination.totalPages
@@ -237,6 +247,9 @@ function DashboardPetugas() {
   const waitingReports = statistics?.summary.ditugaskan ?? 0
   const processingReports = statistics?.summary.ditangani ?? 0
   const completedReports = statistics?.summary.selesai ?? 0
+  const activeReports = waitingReports + processingReports
+  const currentTabTotal =
+    activeTab === 'active' ? activeReports : completedReports
 
   const totalPages = pagination.totalPages
   const hasPreviousPage = currentPage > 1
@@ -259,7 +272,7 @@ function DashboardPetugas() {
           : 'Laporan berhasil diselesaikan.',
       )
 
-      await fetchDashboardData(currentPage)
+      await fetchDashboardData(currentPage, activeTab)
     } catch (error) {
       setErrorMessage(
         error instanceof Error
@@ -269,6 +282,15 @@ function DashboardPetugas() {
     } finally {
       setUpdatingId(null)
     }
+  }
+
+  const handleTabChange = (tab: TaskTab) => {
+    if (tab === activeTab) return
+
+    setActiveTab(tab)
+    setCurrentPage(1)
+    setErrorMessage('')
+    setSuccessMessage('')
   }
 
   const handlePreviousPage = () => {
@@ -404,7 +426,7 @@ function DashboardPetugas() {
             <button
               type="button"
               className="petugas-refresh-button"
-              onClick={() => void fetchDashboardData(currentPage)}
+              onClick={() => void fetchDashboardData(currentPage, activeTab)}
               disabled={isLoading}
             >
               <RefreshCw size={16} />
@@ -464,22 +486,75 @@ function DashboardPetugas() {
           >
             <div className="admin-panel-heading">
               <div>
-                <h2>Daftar Laporan Tugas</h2>
+                <h2>
+                  {activeTab === 'active' ? 'Tugas Aktif' : 'Tugas Selesai'}
+                </h2>
                 <p>
-                  Laporan yang ditugaskan kepada akun petugas ini.
+                  {activeTab === 'active'
+                    ? 'Laporan yang masih menunggu atau sedang ditangani.'
+                    : 'Daftar laporan yang sudah diselesaikan.'}
                 </p>
               </div>
 
               <span className="admin-view-all">
-                {isLoading ? 'Memuat...' : `${pagination.total} tugas`}
+                {isLoading ? 'Memuat...' : `${currentTabTotal} tugas`}
               </span>
             </div>
 
-            <div className="admin-report-list">
+            <div
+              className="petugas-task-tabs"
+              role="tablist"
+              aria-label="Filter daftar tugas"
+            >
+              <button
+                type="button"
+                role="tab"
+                id="petugas-tab-active"
+                aria-selected={activeTab === 'active'}
+                aria-controls="petugas-task-panel"
+                className={`petugas-task-tab ${
+                  activeTab === 'active' ? 'active' : ''
+                }`}
+                onClick={() => handleTabChange('active')}
+              >
+                <span>Tugas Aktif</span>
+                <span className="petugas-tab-count">{activeReports}</span>
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                id="petugas-tab-completed"
+                aria-selected={activeTab === 'completed'}
+                aria-controls="petugas-task-panel"
+                className={`petugas-task-tab ${
+                  activeTab === 'completed' ? 'active' : ''
+                }`}
+                onClick={() => handleTabChange('completed')}
+              >
+                <span>Tugas Selesai</span>
+                <span className="petugas-tab-count">{completedReports}</span>
+              </button>
+            </div>
+
+            <div
+              className="admin-report-list"
+              id="petugas-task-panel"
+              role="tabpanel"
+              aria-labelledby={
+                activeTab === 'active'
+                  ? 'petugas-tab-active'
+                  : 'petugas-tab-completed'
+              }
+            >
               {isLoading ? (
                 <p>Memuat daftar tugas...</p>
               ) : sortedReports.length === 0 ? (
-                <p>Belum ada laporan yang ditugaskan kepadamu.</p>
+                <p>
+                  {activeTab === 'active'
+                    ? 'Belum ada tugas aktif yang ditugaskan kepadamu.'
+                    : 'Belum ada tugas yang selesai.'}
+                </p>
               ) : (
                 sortedReports.map((report) => (
                   <article className="admin-report-card" key={report.id}>
@@ -573,7 +648,7 @@ function DashboardPetugas() {
                 <span className="petugas-pagination-info">
                   Halaman {currentPage} dari {totalPages}
                   <span className="petugas-pagination-total">
-                    {' '}· {pagination.total} laporan
+                    {' '}· {pagination.total} tugas
                   </span>
                 </span>
 

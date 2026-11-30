@@ -184,12 +184,21 @@ export async function createReport(
 
 export async function getReportsPaginated(
   page = 1,
-  limit = 5
+  limit = 5,
+  statuses?: ReportStatus[]
 ): Promise<PaginatedReports> {
   const params = new URLSearchParams({
     page: String(page),
     limit: String(limit),
   })
+
+  if (statuses !== undefined) {
+    if (statuses.length === 0) {
+      throw new Error('Filter status tidak boleh kosong.')
+    }
+
+    params.set('statuses', statuses.join(','))
+  }
 
   const response = await fetch(
     `${API_URL}/reports?${params.toString()}`,
