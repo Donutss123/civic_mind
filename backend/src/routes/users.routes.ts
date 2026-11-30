@@ -1,9 +1,14 @@
-
 import { Router } from "express";
+
 import {
   getPetugas,
   updateMyProfile
 } from "../controllers/users.controller";
+
+import {
+  getAdminUserDirectory
+} from "../controllers/adminUsers.controller";
+
 import {
   authenticateToken,
   authorizeRole
@@ -11,7 +16,15 @@ import {
 
 const router = Router();
 
-// Mengambil daftar petugas (khusus admin)
+// Daftar warga dan petugas, khusus admin.
+router.get(
+  "/directory",
+  authenticateToken,
+  authorizeRole("admin"),
+  getAdminUserDirectory
+);
+
+// Mengambil daftar petugas untuk proses penugasan.
 router.get(
   "/petugas",
   authenticateToken,
@@ -19,7 +32,7 @@ router.get(
   getPetugas
 );
 
-// Memperbarui profil warga yang sedang login
+// Memperbarui profil warga yang sedang login.
 router.patch(
   "/me",
   authenticateToken,

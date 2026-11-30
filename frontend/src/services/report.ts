@@ -1,4 +1,3 @@
-
 const API_BASE_URL = (
   import.meta.env.VITE_API_URL || 'http://localhost:5000'
 ).replace(/\/+$/, '')
@@ -109,7 +108,9 @@ function getAuthHeaders() {
   const token = localStorage.getItem('civicmind_token')
 
   if (!token) {
-    throw new Error('Sesi login tidak ditemukan. Silakan login kembali.')
+    throw new Error(
+      'Sesi login tidak ditemukan. Silakan login kembali.'
+    )
   }
 
   return {
@@ -119,13 +120,14 @@ function getAuthHeaders() {
 }
 
 async function readResponse<T>(
-  response: Response,
+  response: Response
 ): Promise<ApiResponse<T>> {
   const result = await response.json().catch(() => null)
 
   if (!response.ok || !result?.success) {
     throw new Error(
-      result?.message || 'Terjadi kesalahan saat menghubungi server.',
+      result?.message ||
+        'Terjadi kesalahan saat menghubungi server.'
     )
   }
 
@@ -138,8 +140,7 @@ export async function getCategories(): Promise<Category[]> {
     headers: getAuthHeaders(),
   })
 
-  const result = await readResponse<Category[]>(response)
-  return result.data
+  return (await readResponse<Category[]>(response)).data
 }
 
 export async function getPetugas(): Promise<Petugas[]> {
@@ -148,17 +149,18 @@ export async function getPetugas(): Promise<Petugas[]> {
     headers: getAuthHeaders(),
   })
 
-  const result = await readResponse<Petugas[]>(response)
-  return result.data
+  return (await readResponse<Petugas[]>(response)).data
 }
 
 export async function createReport(
-  payload: ReportPayload,
+  payload: ReportPayload
 ): Promise<ReportData> {
   const token = localStorage.getItem('civicmind_token')
 
   if (!token) {
-    throw new Error('Sesi login tidak ditemukan. Silakan login kembali.')
+    throw new Error(
+      'Sesi login tidak ditemukan. Silakan login kembali.'
+    )
   }
 
   const formData = new FormData()
@@ -177,13 +179,12 @@ export async function createReport(
     body: formData,
   })
 
-  const result = await readResponse<ReportData>(response)
-  return result.data
+  return (await readResponse<ReportData>(response)).data
 }
 
 export async function getReportsPaginated(
   page = 1,
-  limit = 5,
+  limit = 5
 ): Promise<PaginatedReports> {
   const params = new URLSearchParams({
     page: String(page),
@@ -195,7 +196,7 @@ export async function getReportsPaginated(
     {
       method: 'GET',
       headers: getAuthHeaders(),
-    },
+    }
   )
 
   const result = await readResponse<ReportData[]>(response)
@@ -206,14 +207,57 @@ export async function getReportsPaginated(
       page,
       limit,
       total: result.data.length,
-      totalPages: result.data.length > 0 ? 1 : 0,
+      totalPages: Math.max(
+        1,
+        Math.ceil(result.data.length / limit)
+      ),
+    },
+  }
+}
+
+// Endpoint khusus admin.
+// Filter status dilakukan di backend sebelum pagination.
+export async function getAdminReportsPaginated(
+  page = 1,
+  limit = 5,
+  statuses: ReportStatus[] = []
+): Promise<PaginatedReports> {
+  if (statuses.length === 0) {
+    throw new Error('Status laporan wajib ditentukan.')
+  }
+
+  const params = new URLSearchParams({
+    page: String(page),
+    limit: String(limit),
+    statuses: statuses.join(','),
+  })
+
+  const response = await fetch(
+    `${API_URL}/reports/admin?${params.toString()}`,
+    {
+      method: 'GET',
+      headers: getAuthHeaders(),
+    }
+  )
+
+  const result = await readResponse<ReportData[]>(response)
+
+  return {
+    reports: result.data,
+    pagination: result.pagination ?? {
+      page,
+      limit,
+      total: result.data.length,
+      totalPages: Math.max(
+        1,
+        Math.ceil(result.data.length / limit)
+      ),
     },
   }
 }
 
 export async function getReports(): Promise<ReportData[]> {
-  const result = await getReportsPaginated(1, 5)
-  return result.reports
+  return (await getReportsPaginated(1, 5)).reports
 }
 
 export async function getReportStats(): Promise<ReportStatistics> {
@@ -222,27 +266,25 @@ export async function getReportStats(): Promise<ReportStatistics> {
     headers: getAuthHeaders(),
   })
 
-  const result = await readResponse<ReportStatistics>(response)
-  return result.data
+  return (await readResponse<ReportStatistics>(response)).data
 }
 
 export async function getReportById(
-  id: string,
+  id: string
 ): Promise<ReportData> {
   const response = await fetch(`${API_URL}/reports/${id}`, {
     method: 'GET',
     headers: getAuthHeaders(),
   })
 
-  const result = await readResponse<ReportData>(response)
-  return result.data
+  return (await readResponse<ReportData>(response)).data
 }
 
 export async function updateReportStatus(
   id: string,
   status: ReportStatus,
   rejection_reason?: string,
-  cancellation_reason?: string,
+  cancellation_reason?: string
 ): Promise<ReportData> {
   const response = await fetch(`${API_URL}/reports/${id}/status`, {
     method: 'PATCH',
@@ -250,17 +292,18 @@ export async function updateReportStatus(
     body: JSON.stringify({
       status,
       ...(rejection_reason ? { rejection_reason } : {}),
-      ...(cancellation_reason ? { cancellation_reason } : {}),
+      ...(cancellation_reason
+        ? { cancellation_reason }
+        : {}),
     }),
   })
 
-  const result = await readResponse<ReportData>(response)
-  return result.data
+  return (await readResponse<ReportData>(response)).data
 }
 
 export async function assignReport(
   id: string,
-  assigned_to: number,
+  assigned_to: number
 ): Promise<ReportData> {
   const response = await fetch(`${API_URL}/reports/${id}/assign`, {
     method: 'PATCH',
@@ -268,28 +311,33 @@ export async function assignReport(
     body: JSON.stringify({ assigned_to }),
   })
 
-  const result = await readResponse<ReportData>(response)
-  return result.data
+  return (await readResponse<ReportData>(response)).data
 }
 
 export async function uploadReportPhoto(
   reportId: string,
   photo: File,
   photoType: ReportPhotoType,
-  completionDescription?: string,
+  completionDescription?: string
 ): Promise<ReportPhoto> {
   const token = localStorage.getItem('civicmind_token')
 
   if (!token) {
-    throw new Error('Sesi login tidak ditemukan. Silakan login kembali.')
+    throw new Error(
+      'Sesi login tidak ditemukan. Silakan login kembali.'
+    )
   }
 
   const formData = new FormData()
+
   formData.append('photo', photo)
   formData.append('photo_type', photoType)
 
   if (completionDescription) {
-    formData.append('completion_description', completionDescription)
+    formData.append(
+      'completion_description',
+      completionDescription
+    )
   }
 
   const response = await fetch(
@@ -300,24 +348,22 @@ export async function uploadReportPhoto(
         Authorization: `Bearer ${token}`,
       },
       body: formData,
-    },
+    }
   )
 
-  const result = await readResponse<ReportPhoto>(response)
-  return result.data
+  return (await readResponse<ReportPhoto>(response)).data
 }
 
 export async function getReportPhotos(
-  reportId: string,
+  reportId: string
 ): Promise<ReportPhoto[]> {
   const response = await fetch(
     `${API_URL}/reports/${reportId}/photos`,
     {
       method: 'GET',
       headers: getAuthHeaders(),
-    },
+    }
   )
 
-  const result = await readResponse<ReportPhoto[]>(response)
-  return result.data
+  return (await readResponse<ReportPhoto[]>(response)).data
 }

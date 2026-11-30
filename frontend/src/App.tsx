@@ -1,4 +1,3 @@
-
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 
 import LandingPage from './pages/LandingPage'
@@ -9,6 +8,9 @@ import RiwayatLaporan from './pages/warga/RiwayatLaporan'
 import DetailLaporan from './pages/warga/DetailLaporan'
 import ProfilWarga from './pages/warga/ProfilWarga'
 import DashboardAdmin from './pages/admin/DashboardAdmin'
+import VerifikasiLaporan from './pages/admin/VerifikasiLaporan'
+import DaftarLaporan from './pages/admin/DaftarLaporan'
+import DaftarPengguna from './pages/admin/DaftarPengguna'
 import DashboardPetugas from './pages/petugas/DashboardPetugas'
 import ProtectedRoute from './components/ProtectedRoute'
 
@@ -17,7 +19,6 @@ function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<LandingPage />} />
-
         <Route path="/login" element={<AuthPage mode="login" />} />
         <Route path="/register" element={<AuthPage mode="register" />} />
 
@@ -73,6 +74,33 @@ function App() {
           element={
             <ProtectedRoute allowedRoles={['admin']}>
               <DashboardAdmin />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/admin/verifikasi"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <VerifikasiLaporan />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/admin/laporan"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <DaftarLaporan />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/admin/pengguna"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <DaftarPengguna />
             </ProtectedRoute>
           }
         />

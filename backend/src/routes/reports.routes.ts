@@ -1,36 +1,58 @@
-
 import { Router } from "express";
+
 import {
   createReport,
   getReports,
   getReportStats,
   getReportById,
   updateReportStatus,
-  assignReport,
+  assignReport
 } from "../controllers/reports.controller";
 
 import {
+  getAdminReports
+} from "../controllers/adminReports.controller";
+
+import {
   uploadReportProgressPhoto,
-  getReportProgressPhotos,
+  getReportProgressPhotos
 } from "../controllers/reportPhotos.controller";
 
 import {
   authenticateToken,
-  authorizeRole,
+  authorizeRole
 } from "../middleware/auth.middleware";
 
-import { uploadPhoto } from "../middleware/upload.middleware";
+import {
+  uploadPhoto
+} from "../middleware/upload.middleware";
 
 const router = Router();
 
-// Mengambil laporan sesuai hak akses pengguna dengan pagination.
-router.get("/", authenticateToken, getReports);
+// Mengambil laporan berdasarkan role pengguna.
+router.get(
+  "/",
+  authenticateToken,
+  getReports
+);
 
-// Mengambil statistik keseluruhan laporan.
-// Route ini harus berada sebelum route /:id.
-router.get("/stats", authenticateToken, getReportStats);
+// Mengambil statistik laporan.
+router.get(
+  "/stats",
+  authenticateToken,
+  getReportStats
+);
 
-// Membuat laporan warga sekaligus menerima satu file foto.
+// Endpoint khusus admin.
+// Harus berada sebelum route /:id.
+router.get(
+  "/admin",
+  authenticateToken,
+  authorizeRole("admin"),
+  getAdminReports
+);
+
+// Membuat laporan warga.
 router.post(
   "/",
   authenticateToken,
@@ -39,7 +61,7 @@ router.post(
   createReport
 );
 
-// Upload foto progres atau penyelesaian oleh petugas.
+// Upload foto progres atau penyelesaian.
 router.post(
   "/:id/photos",
   authenticateToken,
@@ -48,7 +70,7 @@ router.post(
   uploadReportProgressPhoto
 );
 
-// Mengambil foto progres dan penyelesaian suatu laporan.
+// Mengambil foto progres dan penyelesaian.
 router.get(
   "/:id/photos",
   authenticateToken,
@@ -56,7 +78,11 @@ router.get(
 );
 
 // Mengambil detail laporan.
-router.get("/:id", authenticateToken, getReportById);
+router.get(
+  "/:id",
+  authenticateToken,
+  getReportById
+);
 
 // Memperbarui status laporan.
 router.patch(
