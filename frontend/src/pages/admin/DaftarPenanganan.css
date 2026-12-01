@@ -1,0 +1,164 @@
+
+.handling-status {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 4px 9px;
+  border-radius: 20px;
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.handling-status-waiting {
+  color: #a16207;
+  background: #fef3c7;
+}
+
+.handling-status-accepted {
+  color: #047857;
+  background: #d1fae5;
+}
+
+.handling-status-rejected {
+  color: #b91c1c;
+  background: #fee2e2;
+}
+
+.handling-status-neutral {
+  color: #64748b;
+  background: #e2e8f0;
+}
+
+.handling-assignee {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-top: 15px;
+  padding: 12px;
+  border: 1px solid #e1e9e4;
+  border-radius: 10px;
+  background: #f8fbf9;
+}
+
+.handling-assignee-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  color: #047857;
+  background: #d1fae5;
+}
+
+.handling-assignee > div:last-child {
+  display: grid;
+  gap: 4px;
+}
+
+.handling-assignee small {
+  color: #84938a;
+  font-size: 10px;
+}
+
+.handling-assignee strong {
+  color: #244b3c;
+  font-size: 12px;
+}
+
+.handling-response-time {
+  margin: 9px 0 0;
+  color: #87968d;
+  font-size: 10px;
+}
+
+.handling-rejection-note {
+  margin-top: 12px;
+  padding: 13px;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  background: #fff7f7;
+}
+
+.handling-rejection-heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #b91c1c;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.handling-rejection-note p {
+  margin: 8px 0 0;
+  color: #7f3434;
+  font-size: 12px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.handling-accepted-note {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 12px;
+  color: #047857;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.handling-card-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 13px;
+}
+
+.handling-reassign-panel {
+  margin-top: 14px;
+  padding: 15px;
+  border: 1px solid #f2d6b5;
+  border-radius: 11px;
+  background: #fffbf5;
+}
+
+.handling-reassign-panel h4 {
+  margin: 0;
+  color: #855019;
+  font-size: 13px;
+}
+
+.handling-reassign-panel p {
+  margin: 6px 0 12px;
+  color: #92734e;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.handling-reassign-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.handling-reassign-row select {
+  flex: 1;
+  min-width: 180px;
+}
+
+@media (max-width: 600px) {
+  .handling-reassign-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .handling-reassign-row select {
+    width: 100%;
+  }
+
+  .handling-reassign-row button {
+    width: 100%;
+  }
+}

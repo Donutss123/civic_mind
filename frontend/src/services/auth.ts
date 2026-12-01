@@ -1,3 +1,4 @@
+
 import { apiRequest } from './api'
 
 export interface AuthUser {
@@ -5,6 +6,7 @@ export interface AuthUser {
   name: string
   email: string
   role: 'warga' | 'petugas' | 'admin'
+  avatar_url?: string | null
 }
 
 type User = AuthUser
@@ -28,6 +30,11 @@ interface LoginResponse {
 export interface UpdateProfilePayload {
   name: string
   email: string
+}
+
+export interface ChangePasswordPayload {
+  current_password: string
+  new_password: string
 }
 
 export async function registerUser(payload: RegisterPayload) {
@@ -112,6 +119,62 @@ export async function updateMyProfile(
 
   saveSession(token, response.data)
   return response.data
+}
+
+// ==================== UPLOAD FOTO PROFIL ====================
+
+export async function uploadMyAvatar(file: File): Promise<User> {
+  const token = getToken()
+
+  if (!token) {
+    throw new Error('Sesi login tidak ditemukan. Silakan login kembali.')
+  }
+
+  const formData = new FormData()
+  formData.append('photo', file)
+
+  const response = await apiRequest<User>('/users/me/avatar', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+    body: formData,
+  })
+
+  if (!response.success || !response.data) {
+    throw new Error(response.message || 'Gagal memperbarui foto profil.')
+  }
+
+  saveSession(token, response.data)
+  return response.data
+}
+
+// ==================== UBAH PASSWORD ====================
+
+export async function changeMyPassword(
+  payload: ChangePasswordPayload,
+): Promise<void> {
+  const token = getToken()
+
+  if (!token) {
+    throw new Error('Sesi login tidak ditemukan. Silakan login kembali.')
+  }
+
+  const response = await apiRequest<{ changed: boolean }>(
+    '/users/me/password',
+    {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    },
+  )
+
+  if (!response.success) {
+    throw new Error(response.message || 'Gagal mengubah password.')
+  }
 }
 
 export function logoutUser() {

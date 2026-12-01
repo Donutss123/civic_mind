@@ -1,3 +1,4 @@
+
 const API_BASE_URL = (
   import.meta.env.VITE_API_URL || 'http://localhost:5000'
 ).replace(/\/+$/, '')
@@ -20,6 +21,8 @@ export interface ReportPayload {
   title: string
   description: string
   location: string
+  latitude: number
+  longitude: number
   photo: File
 }
 
@@ -30,6 +33,18 @@ export type ReportStatus =
   | 'DITUGASKAN'
   | 'DITANGANI'
   | 'SELESAI'
+
+export type AssignmentStatus =
+  | 'MENUNGGU'
+  | 'DITERIMA'
+  | 'DITOLAK'
+
+export type AssignmentBucket =
+  | 'all'
+  | 'pending'
+  | 'active'
+  | 'rejected'
+  | 'completed'
 
 export type ReportPhotoType = 'PROGRESS' | 'COMPLETION'
 
@@ -51,9 +66,16 @@ export interface ReportData {
   title: string
   description: string
   location: string
+  latitude: number | null
+  longitude: number | null
   photo_url: string | null
   assigned_to: string | null
+  assigned_to_name?: string | null
+  assigned_to_email?: string | null
   status: ReportStatus
+  assignment_status?: AssignmentStatus | null
+  assignment_response_note?: string | null
+  assignment_responded_at?: string | null
   rejection_reason?: string | null
   completion_description?: string | null
   cancellation_reason?: string | null
@@ -104,7 +126,7 @@ interface ApiResponse<T> {
   pagination?: ReportPagination
 }
 
-function getAuthHeaders() {
+function getToken() {
   const token = localStorage.getItem('civicmind_token')
 
   if (!token) {
@@ -113,8 +135,12 @@ function getAuthHeaders() {
     )
   }
 
+  return token
+}
+
+function getAuthHeaders() {
   return {
-    Authorization: `Bearer ${token}`,
+    Authorization: `Bearer ${getToken()}`,
     'Content-Type': 'application/json',
   }
 }
@@ -134,6 +160,29 @@ async function readResponse<T>(
   return result as ApiResponse<T>
 }
 
+function toPaginatedReports(
+  result: ApiResponse<ReportData[]>,
+  page: number,
+  limit: number
+): PaginatedReports {
+  return {
+    reports: result.data,
+    pagination: result.pagination ?? {
+      page,
+      limit,
+      total: result.data.length,
+      totalPages: Math.max(
+        1,
+        Math.ceil(result.data.length / limit)
+      ),
+    },
+  }
+}
+
+// ======================================================
+// KATEGORI DAN PETUGAS
+// ======================================================
+
 export async function getCategories(): Promise<Category[]> {
   const response = await fetch(`${API_URL}/categories`, {
     method: 'GET',
@@ -152,35 +201,37 @@ export async function getPetugas(): Promise<Petugas[]> {
   return (await readResponse<Petugas[]>(response)).data
 }
 
+// ======================================================
+// BUAT LAPORAN
+// ======================================================
+
 export async function createReport(
   payload: ReportPayload
 ): Promise<ReportData> {
-  const token = localStorage.getItem('civicmind_token')
-
-  if (!token) {
-    throw new Error(
-      'Sesi login tidak ditemukan. Silakan login kembali.'
-    )
-  }
-
   const formData = new FormData()
 
   formData.append('category_id', String(payload.category_id))
   formData.append('title', payload.title)
   formData.append('description', payload.description)
   formData.append('location', payload.location)
+  formData.append('latitude', String(payload.latitude))
+  formData.append('longitude', String(payload.longitude))
   formData.append('photo', payload.photo)
 
   const response = await fetch(`${API_URL}/reports`, {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${token}`,
+      Authorization: `Bearer ${getToken()}`,
     },
     body: formData,
   })
 
   return (await readResponse<ReportData>(response)).data
 }
+
+// ======================================================
+// DAFTAR LAPORAN UMUM
+// ======================================================
 
 export async function getReportsPaginated(
   page = 1,
@@ -210,22 +261,13 @@ export async function getReportsPaginated(
 
   const result = await readResponse<ReportData[]>(response)
 
-  return {
-    reports: result.data,
-    pagination: result.pagination ?? {
-      page,
-      limit,
-      total: result.data.length,
-      totalPages: Math.max(
-        1,
-        Math.ceil(result.data.length / limit)
-      ),
-    },
-  }
+  return toPaginatedReports(result, page, limit)
 }
 
-// Endpoint khusus admin.
-// Filter status dilakukan di backend sebelum pagination.
+// ======================================================
+// DAFTAR LAPORAN ADMIN
+// ======================================================
+
 export async function getAdminReportsPaginated(
   page = 1,
   limit = 5,
@@ -251,19 +293,116 @@ export async function getAdminReportsPaginated(
 
   const result = await readResponse<ReportData[]>(response)
 
-  return {
-    reports: result.data,
-    pagination: result.pagination ?? {
-      page,
-      limit,
-      total: result.data.length,
-      totalPages: Math.max(
-        1,
-        Math.ceil(result.data.length / limit)
-      ),
-    },
-  }
+  return toPaginatedReports(result, page, limit)
 }
+
+// ======================================================
+// DAFTAR PENANGANAN KHUSUS ADMIN
+// ======================================================
+
+export async function getAdminAssignmentsPaginated(
+  bucket: AssignmentBucket = 'all',
+  page = 1,
+  limit = 8
+): Promise<PaginatedReports> {
+  const params = new URLSearchParams({
+    bucket,
+    page: String(page),
+    limit: String(limit),
+  })
+
+  const response = await fetch(
+    `${API_URL}/reports/admin/assignments?${params.toString()}`,
+    {
+      method: 'GET',
+      headers: getAuthHeaders(),
+    }
+  )
+
+  const result = await readResponse<ReportData[]>(response)
+
+  return toPaginatedReports(result, page, limit)
+}
+
+// ======================================================
+// DAFTAR PENUGASAN KHUSUS PETUGAS
+// ======================================================
+
+export async function getMyAssignmentsPaginated(
+  bucket: AssignmentBucket = 'active',
+  page = 1,
+  limit = 5
+): Promise<PaginatedReports> {
+  const params = new URLSearchParams({
+    bucket,
+    page: String(page),
+    limit: String(limit),
+  })
+
+  const response = await fetch(
+    `${API_URL}/reports/my-assignments?${params.toString()}`,
+    {
+      method: 'GET',
+      headers: getAuthHeaders(),
+    }
+  )
+
+  const result = await readResponse<ReportData[]>(response)
+
+  return toPaginatedReports(result, page, limit)
+}
+
+// ======================================================
+// PETUGAS: TERIMA ATAU TOLAK PENUGASAN
+// ======================================================
+
+export async function respondToAssignment(
+  reportId: string,
+  decision: 'DITERIMA' | 'DITOLAK',
+  rejectionReason?: string
+): Promise<ReportData> {
+  const response = await fetch(
+    `${API_URL}/reports/${reportId}/assignment-response`,
+    {
+      method: 'PATCH',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({
+        decision,
+        ...(decision === 'DITOLAK'
+          ? { rejection_reason: rejectionReason?.trim() }
+          : {}),
+      }),
+    }
+  )
+
+  return (await readResponse<ReportData>(response)).data
+}
+
+// ======================================================
+// ADMIN: TUGASKAN ULANG LAPORAN YANG DITOLAK PETUGAS
+// ======================================================
+
+export async function reassignRejectedReport(
+  reportId: string,
+  assignedTo: number
+): Promise<ReportData> {
+  const response = await fetch(
+    `${API_URL}/reports/${reportId}/reassign`,
+    {
+      method: 'PATCH',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({
+        assigned_to: assignedTo,
+      }),
+    }
+  )
+
+  return (await readResponse<ReportData>(response)).data
+}
+
+// ======================================================
+// FUNGSI LAPORAN
+// ======================================================
 
 export async function getReports(): Promise<ReportData[]> {
   return (await getReportsPaginated(1, 5)).reports
@@ -289,6 +428,10 @@ export async function getReportById(
   return (await readResponse<ReportData>(response)).data
 }
 
+// ======================================================
+// PERUBAHAN STATUS LAPORAN
+// ======================================================
+
 export async function updateReportStatus(
   id: string,
   status: ReportStatus,
@@ -310,6 +453,10 @@ export async function updateReportStatus(
   return (await readResponse<ReportData>(response)).data
 }
 
+// ======================================================
+// PENUGASAN PERTAMA OLEH ADMIN
+// ======================================================
+
 export async function assignReport(
   id: string,
   assigned_to: number
@@ -323,20 +470,16 @@ export async function assignReport(
   return (await readResponse<ReportData>(response)).data
 }
 
+// ======================================================
+// FOTO PROGRES DAN PENYELESAIAN
+// ======================================================
+
 export async function uploadReportPhoto(
   reportId: string,
   photo: File,
   photoType: ReportPhotoType,
   completionDescription?: string
 ): Promise<ReportPhoto> {
-  const token = localStorage.getItem('civicmind_token')
-
-  if (!token) {
-    throw new Error(
-      'Sesi login tidak ditemukan. Silakan login kembali.'
-    )
-  }
-
   const formData = new FormData()
 
   formData.append('photo', photo)
@@ -354,7 +497,7 @@ export async function uploadReportPhoto(
     {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${token}`,
+        Authorization: `Bearer ${getToken()}`,
       },
       body: formData,
     }

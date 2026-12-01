@@ -1,0 +1,177 @@
+
+.civic-confirm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(7, 30, 21, 0.58);
+  backdrop-filter: blur(5px);
+  animation: civicConfirmFade 0.16s ease-out;
+}
+
+.civic-confirm-dialog {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  padding: 30px;
+  border: 1px solid #e5eee8;
+  border-radius: 20px;
+  background: #ffffff;
+  box-shadow: 0 24px 75px rgba(0, 0, 0, 0.24);
+  animation: civicConfirmRise 0.2s ease-out;
+}
+
+.civic-confirm-close {
+  position: absolute;
+  top: 17px;
+  right: 17px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  color: #718078;
+  background: #f1f6f2;
+  cursor: pointer;
+}
+
+.civic-confirm-close:hover {
+  color: #173d2e;
+  background: #e6efe9;
+}
+
+.civic-confirm-icon {
+  width: 54px;
+  height: 54px;
+  margin-bottom: 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+}
+
+.civic-confirm-icon.primary,
+.civic-confirm-icon.success {
+  color: #047857;
+  background: #d1fae5;
+}
+
+.civic-confirm-icon.danger {
+  color: #b91c1c;
+  background: #fee2e2;
+}
+
+.civic-confirm-eyebrow {
+  color: #07834f;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+}
+
+.civic-confirm-dialog h2 {
+  margin: 9px 35px 9px 0;
+  color: #173d2e;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 21px;
+  line-height: 1.35;
+}
+
+.civic-confirm-dialog p {
+  margin: 0;
+  color: #718078;
+  font-size: 13px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+.civic-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 27px;
+}
+
+.civic-confirm-button {
+  min-height: 43px;
+  padding: 0 17px;
+  border: 0;
+  border-radius: 9px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: 0.18s ease;
+}
+
+.civic-confirm-button.secondary {
+  color: #52665b;
+  background: #edf3ef;
+}
+
+.civic-confirm-button.secondary:hover {
+  background: #e0eae3;
+}
+
+.civic-confirm-button.primary,
+.civic-confirm-button.success {
+  color: #ffffff;
+  background: #07834f;
+}
+
+.civic-confirm-button.primary:hover,
+.civic-confirm-button.success:hover {
+  background: #056b45;
+}
+
+.civic-confirm-button.danger {
+  color: #ffffff;
+  background: #dc2626;
+}
+
+.civic-confirm-button.danger:hover {
+  background: #b91c1c;
+}
+
+@keyframes civicConfirmFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes civicConfirmRise {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 480px) {
+  .civic-confirm-overlay {
+    padding: 16px;
+  }
+
+  .civic-confirm-dialog {
+    padding: 24px 20px;
+    border-radius: 16px;
+  }
+
+  .civic-confirm-dialog h2 {
+    font-size: 19px;
+  }
+
+  .civic-confirm-actions {
+    flex-direction: column-reverse;
+  }
+
+  .civic-confirm-button {
+    width: 100%;
+    min-height: 45px;
+  }
+}

@@ -1,11 +1,11 @@
+
 import { AuthenticatedRequest } from "../middleware/auth.middleware";
 import { Request, Response } from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { pool } from "../config/database";
 import { z } from "zod";
-
-// ==================== VALIDATION ====================
+import { getProfilePhotoUrl } from "../services/profilePhoto.service";
 
 const registerSchema = z.object({
   name: z.string().trim().min(2, "Nama minimal 2 karakter"),
@@ -28,7 +28,7 @@ export async function register(req: Request, res: Response) {
       return res.status(400).json({
         success: false,
         message: "Data registrasi tidak valid",
-        errors: parsed.error.issues.map((issue) => ({
+        errors: parsed.error.issues.map(issue => ({
           field: issue.path.join("."),
           message: issue.message
         }))
@@ -37,7 +37,6 @@ export async function register(req: Request, res: Response) {
 
     const { name, email, password } = parsed.data;
 
-    // Check email
     const existing = await pool.query(
       "SELECT id FROM public.users WHERE email = $1",
       [email]
@@ -50,12 +49,11 @@ export async function register(req: Request, res: Response) {
       });
     }
 
-    // Hash password
     const passwordHash = await bcrypt.hash(password, 12);
 
-    // Insert user
     const result = await pool.query(
-      `INSERT INTO public.users (name, email, password_hash, role)
+      `INSERT INTO public.users
+        (name, email, password_hash, role)
        VALUES ($1, $2, $3, 'warga')
        RETURNING id, name, email, role`,
       [name, email, passwordHash]
@@ -66,9 +64,7 @@ export async function register(req: Request, res: Response) {
       message: "Registrasi berhasil",
       data: result.rows[0]
     });
-
   } catch (error: any) {
-    // Handle duplicate email race condition
     if (error.code === "23505") {
       return res.status(409).json({
         success: false,
@@ -95,7 +91,7 @@ export async function login(req: Request, res: Response) {
       return res.status(400).json({
         success: false,
         message: "Data login tidak valid",
-        errors: parsed.error.issues.map((issue) => ({
+        errors: parsed.error.issues.map(issue => ({
           field: issue.path.join("."),
           message: issue.message
         }))
@@ -104,7 +100,6 @@ export async function login(req: Request, res: Response) {
 
     const { email, password } = parsed.data;
 
-    // Find user
     const result = await pool.query(
       `SELECT id, name, email, password_hash, role
        FROM public.users
@@ -121,7 +116,6 @@ export async function login(req: Request, res: Response) {
 
     const user = result.rows[0];
 
-    // Verify password
     const validPassword = await bcrypt.compare(
       password,
       user.password_hash
@@ -134,7 +128,6 @@ export async function login(req: Request, res: Response) {
       });
     }
 
-    // Verify JWT secret
     const jwtSecret = process.env.JWT_SECRET;
 
     if (!jwtSecret) {
@@ -146,7 +139,6 @@ export async function login(req: Request, res: Response) {
       });
     }
 
-    // Generate token
     const token = jwt.sign(
       {
         id: user.id,
@@ -156,7 +148,6 @@ export async function login(req: Request, res: Response) {
       { expiresIn: "1d" }
     );
 
-    // Response
     return res.status(200).json({
       success: true,
       message: "Login berhasil",
@@ -170,7 +161,6 @@ export async function login(req: Request, res: Response) {
         }
       }
     });
-
   } catch (error) {
     console.error("LOGIN ERROR:", error);
 
@@ -195,7 +185,7 @@ export async function getMe(req: Request, res: Response) {
     }
 
     const result = await pool.query(
-      `SELECT id, name, email, role
+      `SELECT id, name, email, role, avatar_url
        FROM public.users
        WHERE id = $1`,
       [authenticatedReq.user.id]
@@ -208,12 +198,23 @@ export async function getMe(req: Request, res: Response) {
       });
     }
 
+    const user = result.rows[0];
+
+    const avatarUrl = user.avatar_url
+      ? await getProfilePhotoUrl(user.avatar_url)
+      : null;
+
     return res.status(200).json({
       success: true,
       message: "Data user berhasil diambil",
-      data: result.rows[0]
+      data: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        avatar_url: avatarUrl
+      }
     });
-
   } catch (error) {
     console.error("GET ME ERROR:", error);
 

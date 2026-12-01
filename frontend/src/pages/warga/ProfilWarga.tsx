@@ -1,10 +1,12 @@
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   getCurrentUser,
   clearSession,
   updateMyProfile,
+  uploadMyAvatar,
+  changeMyPassword,
   type AuthUser,
 } from '../../services/auth'
 import {
@@ -20,16 +22,23 @@ import {
   Pencil,
   Save,
   X,
+  Camera,
+  KeyRound,
+  LockKeyhole,
 } from 'lucide-react'
 
 import './ProfilWarga.css'
 
 function ProfilWarga() {
   const navigate = useNavigate()
+  const avatarInputRef = useRef<HTMLInputElement>(null)
 
   const [user, setUser] = useState<AuthUser | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false)
+  const [isChangingPassword, setIsChangingPassword] = useState(false)
+
   const [errorMessage, setErrorMessage] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
   const [isEditing, setIsEditing] = useState(false)
@@ -37,6 +46,12 @@ function ProfilWarga() {
   const [form, setForm] = useState({
     name: '',
     email: '',
+  })
+
+  const [passwordForm, setPasswordForm] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: '',
   })
 
   useEffect(() => {
@@ -60,6 +75,7 @@ function ProfilWarga() {
         }
 
         setUser(currentUser)
+
         setForm({
           name: currentUser.name,
           email: currentUser.email,
@@ -160,6 +176,7 @@ function ProfilWarga() {
       })
 
       setUser(updatedUser)
+
       setForm({
         name: updatedUser.name,
         email: updatedUser.email,
@@ -178,11 +195,109 @@ function ProfilWarga() {
     }
   }
 
+  // ==================== FOTO PROFIL ====================
+
+  const handleAvatarChange = async (
+    event: ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+
+    if (!file) return
+
+    setErrorMessage('')
+    setSuccessMessage('')
+
+    if (!['image/jpeg', 'image/png'].includes(file.type)) {
+      setErrorMessage('Foto profil harus berformat JPG atau PNG.')
+      return
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setErrorMessage('Ukuran foto profil maksimal 5 MB.')
+      return
+    }
+
+    setIsUploadingAvatar(true)
+
+    try {
+      const updatedUser = await uploadMyAvatar(file)
+
+      setUser(updatedUser)
+
+      setSuccessMessage('Foto profil berhasil diperbarui.')
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : 'Gagal mengunggah foto profil.',
+      )
+    } finally {
+      setIsUploadingAvatar(false)
+    }
+  }
+
+  // ==================== UBAH PASSWORD ====================
+
+  const handlePasswordSubmit = async (
+    event: FormEvent<HTMLFormElement>,
+  ) => {
+    event.preventDefault()
+
+    setErrorMessage('')
+    setSuccessMessage('')
+
+    if (!passwordForm.currentPassword) {
+      setErrorMessage('Password lama wajib diisi.')
+      return
+    }
+
+    if (passwordForm.newPassword.length < 8) {
+      setErrorMessage('Password baru minimal 8 karakter.')
+      return
+    }
+
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      setErrorMessage('Konfirmasi password baru tidak sama.')
+      return
+    }
+
+    if (passwordForm.currentPassword === passwordForm.newPassword) {
+      setErrorMessage('Password baru harus berbeda dari password lama.')
+      return
+    }
+
+    setIsChangingPassword(true)
+
+    try {
+      await changeMyPassword({
+        current_password: passwordForm.currentPassword,
+        new_password: passwordForm.newPassword,
+      })
+
+      setPasswordForm({
+        currentPassword: '',
+        newPassword: '',
+        confirmPassword: '',
+      })
+
+      setSuccessMessage('Password berhasil diperbarui.')
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : 'Gagal mengubah password.',
+      )
+    } finally {
+      setIsChangingPassword(false)
+    }
+  }
+
   const initials = user?.name
     ?.split(' ')
     .filter(Boolean)
     .slice(0, 2)
-    .map((part) => part[0].toUpperCase())
+    .map(part => part[0].toUpperCase())
     .join('')
 
   return (
@@ -256,6 +371,8 @@ function ProfilWarga() {
             </div>
           )}
 
+          {/* ================= PROFIL ================= */}
+
           <section className="profile-card">
             <div className="profile-card-heading">
               <h2>Informasi Profil</h2>
@@ -270,12 +387,43 @@ function ProfilWarga() {
               <>
                 <div className="profile-identity">
                   <div className="profile-avatar">
-                    {initials || '?'}
+                    {user.avatar_url ? (
+                      <img
+                        src={user.avatar_url}
+                        alt="Foto profil pengguna"
+                      />
+                    ) : (
+                      initials || '?'
+                    )}
                   </div>
 
-                  <div>
+                  <div className="profile-identity-info">
                     <h3>{user.name}</h3>
                     <span>Warga CivicMind</span>
+
+                    <button
+                      type="button"
+                      className="profile-avatar-button"
+                      onClick={() => avatarInputRef.current?.click()}
+                      disabled={isUploadingAvatar}
+                    >
+                      <Camera size={15} />
+                      {isUploadingAvatar
+                        ? 'Mengunggah foto...'
+                        : user.avatar_url
+                          ? 'Ganti Foto Profil'
+                          : 'Tambah Foto Profil'}
+                    </button>
+
+                    <input
+                      ref={avatarInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png"
+                      onChange={handleAvatarChange}
+                      hidden
+                    />
+
+                    <small>JPG atau PNG, maksimal 5 MB.</small>
                   </div>
                 </div>
 
@@ -287,14 +435,15 @@ function ProfilWarga() {
                       <label htmlFor="profile-name">
                         Nama Lengkap
                       </label>
+
                       <input
                         id="profile-name"
                         type="text"
                         value={form.name}
                         maxLength={100}
                         disabled={isSaving}
-                        onChange={(event) =>
-                          setForm((previous) => ({
+                        onChange={event =>
+                          setForm(previous => ({
                             ...previous,
                             name: event.target.value,
                           }))
@@ -307,13 +456,14 @@ function ProfilWarga() {
                       <label htmlFor="profile-email">
                         Alamat Email
                       </label>
+
                       <input
                         id="profile-email"
                         type="email"
                         value={form.email}
                         disabled={isSaving}
-                        onChange={(event) =>
-                          setForm((previous) => ({
+                        onChange={event =>
+                          setForm(previous => ({
                             ...previous,
                             email: event.target.value,
                           }))
@@ -385,6 +535,108 @@ function ProfilWarga() {
                 Data profil tidak tersedia.
               </p>
             )}
+          </section>
+
+          {/* ================= PASSWORD ================= */}
+
+          <section className="profile-card profile-password-card">
+            <div className="profile-card-heading">
+              <div>
+                <h2>Keamanan Akun</h2>
+                <p>Ubah password untuk menjaga keamanan akun.</p>
+              </div>
+              <LockKeyhole size={21} />
+            </div>
+
+            <form
+              className="profile-edit-form"
+              onSubmit={handlePasswordSubmit}
+            >
+              <div className="profile-form-field">
+                <label htmlFor="current-password">
+                  Password Lama
+                </label>
+
+                <input
+                  id="current-password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={passwordForm.currentPassword}
+                  disabled={isChangingPassword}
+                  onChange={event =>
+                    setPasswordForm(previous => ({
+                      ...previous,
+                      currentPassword: event.target.value,
+                    }))
+                  }
+                  placeholder="Masukkan password lama"
+                  required
+                />
+              </div>
+
+              <div className="profile-form-field">
+                <label htmlFor="new-password">
+                  Password Baru
+                </label>
+
+                <input
+                  id="new-password"
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  value={passwordForm.newPassword}
+                  disabled={isChangingPassword}
+                  onChange={event =>
+                    setPasswordForm(previous => ({
+                      ...previous,
+                      newPassword: event.target.value,
+                    }))
+                  }
+                  placeholder="Minimal 8 karakter"
+                  required
+                />
+              </div>
+
+              <div className="profile-form-field">
+                <label htmlFor="confirm-password">
+                  Konfirmasi Password Baru
+                </label>
+
+                <input
+                  id="confirm-password"
+                  type="password"
+                  autoComplete="new-password"
+                  value={passwordForm.confirmPassword}
+                  disabled={isChangingPassword}
+                  onChange={event =>
+                    setPasswordForm(previous => ({
+                      ...previous,
+                      confirmPassword: event.target.value,
+                    }))
+                  }
+                  placeholder="Ulangi password baru"
+                  required
+                />
+              </div>
+
+              <div className="profile-edit-actions">
+                <button
+                  type="submit"
+                  className="profile-save-button"
+                  disabled={isChangingPassword}
+                >
+                  <KeyRound size={16} />
+                  {isChangingPassword
+                    ? 'Memperbarui...'
+                    : 'Ubah Password'}
+                </button>
+              </div>
+
+              <div className="profile-info-note">
+                <ShieldCheck size={17} />
+                Password lama harus benar sebelum password baru disimpan.
+              </div>
+            </form>
           </section>
         </section>
       </main>

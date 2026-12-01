@@ -1,3 +1,4 @@
+
 import { useCallback, useEffect, useState } from 'react'
 import {
   ArrowUpRight,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import AdminLayout from './AdminLayout'
+import { useConfirmDialog } from '../../components/ConfirmDialog'
 import {
   assignReport,
   getAdminReportsPaginated,
@@ -54,6 +56,8 @@ function dateLabel(value: string) {
 }
 
 export default function VerifikasiLaporan() {
+  const { confirm, dialog } = useConfirmDialog()
+
   const [reports, setReports] = useState<ReportData[]>([])
   const [petugas, setPetugas] = useState<Petugas[]>([])
 
@@ -124,10 +128,17 @@ export default function VerifikasiLaporan() {
     await loadReports()
   }
 
+  // ==================== VERIFIKASI ====================
+
   const verify = async (id: string) => {
-    if (!window.confirm(`Verifikasi laporan #${id}?`)) {
-      return
-    }
+    const accepted = await confirm({
+      title: 'Verifikasi laporan?',
+      description: `Kamu akan memverifikasi laporan #${id}. Pastikan data dan bukti laporan sudah diperiksa.`,
+      confirmText: 'Ya, verifikasi',
+      tone: 'success',
+    })
+
+    if (!accepted) return
 
     setSaving(true)
     setError('')
@@ -152,11 +163,22 @@ export default function VerifikasiLaporan() {
     }
   }
 
+  // ==================== PENOLAKAN ====================
+
   const reject = async (id: string) => {
     if (rejectionReason.trim().length < 5) {
       setError('Alasan penolakan minimal 5 karakter.')
       return
     }
+
+    const accepted = await confirm({
+      title: 'Tolak laporan ini?',
+      description: `Laporan #${id} akan ditolak. Alasan penolakan: "${rejectionReason.trim()}". Tindakan ini akan tercatat pada riwayat laporan warga.`,
+      confirmText: 'Ya, tolak laporan',
+      tone: 'danger',
+    })
+
+    if (!accepted) return
 
     setSaving(true)
     setError('')
@@ -186,6 +208,8 @@ export default function VerifikasiLaporan() {
     }
   }
 
+  // ==================== PENUGASAN ====================
+
   const assign = async (id: string) => {
     const officerId = selectedPetugas[id]
 
@@ -194,13 +218,19 @@ export default function VerifikasiLaporan() {
       return
     }
 
-    if (
-      !window.confirm(
-        `Tugaskan laporan #${id} kepada petugas terpilih?`
-      )
-    ) {
-      return
-    }
+    const officerName =
+      petugas.find(
+        (person) => String(person.id) === officerId
+      )?.name || 'petugas terpilih'
+
+    const accepted = await confirm({
+      title: 'Tugaskan laporan?',
+      description: `Laporan #${id} akan diberikan kepada ${officerName} untuk ditangani.`,
+      confirmText: 'Ya, tugaskan',
+      tone: 'primary',
+    })
+
+    if (!accepted) return
 
     setSaving(true)
     setError('')
@@ -473,6 +503,8 @@ export default function VerifikasiLaporan() {
           </div>
         </div>
       </section>
+
+      {dialog}
     </AdminLayout>
   )
 }

@@ -1,17 +1,23 @@
+
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 
 import LandingPage from './pages/LandingPage'
 import AuthPage from './pages/auth/AuthPage'
+
 import DashboardWarga from './pages/DashboardWarga'
 import BuatLaporan from './pages/warga/BuatLaporan'
 import RiwayatLaporan from './pages/warga/RiwayatLaporan'
 import DetailLaporan from './pages/warga/DetailLaporan'
 import ProfilWarga from './pages/warga/ProfilWarga'
+
 import DashboardAdmin from './pages/admin/DashboardAdmin'
 import VerifikasiLaporan from './pages/admin/VerifikasiLaporan'
 import DaftarLaporan from './pages/admin/DaftarLaporan'
+import DaftarPenanganan from './pages/admin/DaftarPenanganan'
 import DaftarPengguna from './pages/admin/DaftarPengguna'
+
 import DashboardPetugas from './pages/petugas/DashboardPetugas'
+
 import ProtectedRoute from './components/ProtectedRoute'
 
 function App() {
@@ -19,10 +25,19 @@ function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<LandingPage />} />
-        <Route path="/login" element={<AuthPage mode="login" />} />
-        <Route path="/register" element={<AuthPage mode="register" />} />
 
-        {/* ROUTE WARGA */}
+        <Route
+          path="/login"
+          element={<AuthPage mode="login" />}
+        />
+
+        <Route
+          path="/register"
+          element={<AuthPage mode="register" />}
+        />
+
+        {/* ================= WARGA ================= */}
+
         <Route
           path="/warga/dashboard"
           element={
@@ -68,7 +83,8 @@ function App() {
           }
         />
 
-        {/* ROUTE ADMIN */}
+        {/* ================= ADMIN ================= */}
+
         <Route
           path="/admin/dashboard"
           element={
@@ -83,6 +99,15 @@ function App() {
           element={
             <ProtectedRoute allowedRoles={['admin']}>
               <VerifikasiLaporan />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/admin/penanganan"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <DaftarPenanganan />
             </ProtectedRoute>
           }
         />
@@ -114,7 +139,8 @@ function App() {
           }
         />
 
-        {/* ROUTE PETUGAS */}
+        {/* ================= PETUGAS ================= */}
+
         <Route
           path="/petugas/dashboard"
           element={
@@ -133,7 +159,12 @@ function App() {
           }
         />
 
-        <Route path="*" element={<Navigate to="/" replace />} />
+        {/* ================= ROUTE TIDAK DITEMUKAN ================= */}
+
+        <Route
+          path="*"
+          element={<Navigate to="/" replace />}
+        />
       </Routes>
     </BrowserRouter>
   )

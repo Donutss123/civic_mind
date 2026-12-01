@@ -14,7 +14,9 @@ const createReportSchema = z.object({
   category_id: z.coerce.number().int().positive(),
   title: z.string().trim().min(3).max(150),
   description: z.string().trim().min(10),
-  location: z.string().trim().min(3)
+  location: z.string().trim().min(3),
+  latitude: z.coerce.number().finite().min(-90).max(90),
+  longitude: z.coerce.number().finite().min(-180).max(180)
 });
 
 const reportStatusSchema = z.object({
@@ -74,15 +76,27 @@ export async function createReport(req: Request, res: Response) {
       category_id,
       title,
       description,
-      location
+      location,
+      latitude,
+      longitude
     } = validation.data;
 
     uploadedPhotoPath = await uploadReportPhoto(req.file);
 
     const result = await pool.query(
       `INSERT INTO public.reports
-        (user_id, category_id, title, description, location, photo_url, status)
-       VALUES ($1, $2, $3, $4, $5, $6, 'BARU')
+        (
+          user_id,
+          category_id,
+          title,
+          description,
+          location,
+          latitude,
+          longitude,
+          photo_url,
+          status
+        )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'BARU')
        RETURNING *`,
       [
         authenticatedReq.user.id,
@@ -90,6 +104,8 @@ export async function createReport(req: Request, res: Response) {
         title,
         description,
         location,
+        latitude,
+        longitude,
         uploadedPhotoPath
       ]
     );
@@ -99,6 +115,7 @@ export async function createReport(req: Request, res: Response) {
       message: "Laporan berhasil dibuat",
       data: result.rows[0]
     });
+
   } catch (error: any) {
     if (uploadedPhotoPath) {
       try {
@@ -155,21 +172,59 @@ export async function getReports(req: Request, res: Response) {
     const limit = limitValue;
     const offset = (page - 1) * limit;
 
-    let whereClause = "";
-    let queryParams: Array<string | number> = [];
+    const whereConditions: string[] = [];
+    const queryParams: Array<string | number> = [];
 
     if (authenticatedReq.user.role === "warga") {
-      whereClause = "WHERE r.user_id = $1";
-      queryParams = [authenticatedReq.user.id];
+      queryParams.push(authenticatedReq.user.id);
+      whereConditions.push("r.user_id = $" + queryParams.length);
+
     } else if (authenticatedReq.user.role === "petugas") {
-      whereClause = "WHERE r.assigned_to = $1";
-      queryParams = [authenticatedReq.user.id];
+      queryParams.push(authenticatedReq.user.id);
+      whereConditions.push("r.assigned_to = $" + queryParams.length);
+
+      if (req.query.statuses !== undefined) {
+        const allowedStatuses = [
+          "DITUGASKAN",
+          "DITANGANI",
+          "SELESAI"
+        ];
+
+        const statuses = String(req.query.statuses)
+          .split(",")
+          .map(status => status.trim())
+          .filter(Boolean);
+
+        if (
+          statuses.length === 0 ||
+          statuses.some(status => !allowedStatuses.includes(status))
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: "Filter status tidak valid"
+          });
+        }
+
+        const statusPlaceholders = statuses.map(status => {
+          queryParams.push(status);
+          return "$" + queryParams.length;
+        });
+
+        whereConditions.push(
+          "r.status IN (" + statusPlaceholders.join(", ") + ")"
+        );
+      }
+
     } else if (authenticatedReq.user.role !== "admin") {
       return res.status(403).json({
         success: false,
         message: "Tidak memiliki akses"
       });
     }
+
+    const whereClause = whereConditions.length > 0
+      ? "WHERE " + whereConditions.join(" AND ")
+      : "";
 
     const countResult = await pool.query(
       `SELECT COUNT(*)::int AS total
@@ -224,6 +279,7 @@ export async function getReports(req: Request, res: Response) {
         totalPages
       }
     });
+
   } catch (error) {
     console.error("GET REPORTS ERROR:", error);
 
@@ -251,9 +307,11 @@ export async function getReportStats(req: Request, res: Response) {
     if (authenticatedReq.user.role === "warga") {
       whereClause = "WHERE r.user_id = $1";
       queryParams = [authenticatedReq.user.id];
+
     } else if (authenticatedReq.user.role === "petugas") {
       whereClause = "WHERE r.assigned_to = $1";
       queryParams = [authenticatedReq.user.id];
+
     } else if (authenticatedReq.user.role !== "admin") {
       return res.status(403).json({
         success: false,
@@ -283,6 +341,7 @@ export async function getReportStats(req: Request, res: Response) {
          ${whereClause}`,
         queryParams
       ),
+
       pool.query(
         `SELECT
            c.id,
@@ -295,6 +354,7 @@ export async function getReportStats(req: Request, res: Response) {
          ORDER BY total DESC`,
         queryParams
       ),
+
       pool.query(
         `SELECT
            EXTRACT(YEAR FROM r.created_at)::int AS year,
@@ -317,6 +377,7 @@ export async function getReportStats(req: Request, res: Response) {
         byMonth: monthlyResult.rows
       }
     });
+
   } catch (error) {
     console.error("GET REPORT STATS ERROR:", error);
 
@@ -368,6 +429,7 @@ export async function getReportById(req: Request, res: Response) {
          WHERE r.id = $1 AND r.user_id = $2`,
         [reportId, authenticatedReq.user.id]
       );
+
     } else if (authenticatedReq.user.role === "petugas") {
       result = await pool.query(
         `SELECT
@@ -379,6 +441,7 @@ export async function getReportById(req: Request, res: Response) {
          WHERE r.id = $1 AND r.assigned_to = $2`,
         [reportId, authenticatedReq.user.id]
       );
+
     } else if (authenticatedReq.user.role === "admin") {
       result = await pool.query(
         `SELECT
@@ -390,6 +453,7 @@ export async function getReportById(req: Request, res: Response) {
          WHERE r.id = $1`,
         [reportId]
       );
+
     } else {
       return res.status(403).json({
         success: false,
@@ -418,6 +482,7 @@ export async function getReportById(req: Request, res: Response) {
       message: "Detail laporan berhasil diambil",
       data: reportWithPhotoUrl
     });
+
   } catch (error) {
     console.error("GET REPORT BY ID ERROR:", error);
 
@@ -509,6 +574,7 @@ export async function updateReportStatus(req: Request, res: Response) {
            RETURNING *`,
           [authenticatedReq.user.id, reportId]
         );
+
       } else {
         result = await pool.query(
           `UPDATE public.reports
@@ -696,6 +762,7 @@ export async function updateReportStatus(req: Request, res: Response) {
          RETURNING *`,
         [cancellation_reason, reportId]
       );
+
     } else if (status === "DITANGANI") {
       updateResult = await client.query(
         `UPDATE public.reports
@@ -706,6 +773,7 @@ export async function updateReportStatus(req: Request, res: Response) {
          RETURNING *`,
         [reportId]
       );
+
     } else {
       updateResult = await client.query(
         `UPDATE public.reports
@@ -729,6 +797,7 @@ export async function updateReportStatus(req: Request, res: Response) {
             : "Laporan berhasil diselesaikan",
       data: updateResult.rows[0]
     });
+
   } catch (error) {
     if (client) {
       try {
@@ -744,6 +813,7 @@ export async function updateReportStatus(req: Request, res: Response) {
       success: false,
       message: "Terjadi kesalahan server"
     });
+
   } finally {
     client?.release();
   }
@@ -827,6 +897,7 @@ export const assignReport = async (
       message: "Petugas berhasil ditugaskan",
       data: result.rows[0]
     });
+
   } catch (error) {
     console.error("ASSIGN REPORT ERROR:", error);
 

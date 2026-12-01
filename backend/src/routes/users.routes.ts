@@ -1,8 +1,11 @@
+
 import { Router } from "express";
 
 import {
   getPetugas,
-  updateMyProfile
+  updateMyProfile,
+  uploadMyAvatar,
+  updateMyPassword
 } from "../controllers/users.controller";
 
 import {
@@ -14,9 +17,10 @@ import {
   authorizeRole
 } from "../middleware/auth.middleware";
 
+import { uploadPhoto } from "../middleware/upload.middleware";
+
 const router = Router();
 
-// Daftar warga dan petugas, khusus admin.
 router.get(
   "/directory",
   authenticateToken,
@@ -24,7 +28,6 @@ router.get(
   getAdminUserDirectory
 );
 
-// Mengambil daftar petugas untuk proses penugasan.
 router.get(
   "/petugas",
   authenticateToken,
@@ -32,12 +35,26 @@ router.get(
   getPetugas
 );
 
-// Memperbarui profil warga yang sedang login.
 router.patch(
   "/me",
   authenticateToken,
   authorizeRole("warga"),
   updateMyProfile
+);
+
+router.post(
+  "/me/avatar",
+  authenticateToken,
+  authorizeRole("warga"),
+  uploadPhoto,
+  uploadMyAvatar
+);
+
+router.patch(
+  "/me/password",
+  authenticateToken,
+  authorizeRole("warga"),
+  updateMyPassword
 );
 
 export default router;

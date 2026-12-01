@@ -1,3 +1,4 @@
+
 import { Router } from "express";
 
 import {
@@ -12,6 +13,13 @@ import {
 import {
   getAdminReports
 } from "../controllers/adminReports.controller";
+
+import {
+  getMyAssignments,
+  getAdminAssignments,
+  respondToAssignment,
+  reassignRejectedAssignment
+} from "../controllers/assignment.controller";
 
 import {
   uploadReportProgressPhoto,
@@ -29,22 +37,41 @@ import {
 
 const router = Router();
 
-// Mengambil laporan berdasarkan role pengguna.
+// ======================================================
+// PENUGASAN PETUGAS
+// Letakkan sebelum route /:id agar tidak tertangkap sebagai ID.
+// ======================================================
+
+router.get(
+  "/my-assignments",
+  authenticateToken,
+  authorizeRole("petugas"),
+  getMyAssignments
+);
+
+router.get(
+  "/admin/assignments",
+  authenticateToken,
+  authorizeRole("admin"),
+  getAdminAssignments
+);
+
+// ======================================================
+// DAFTAR LAPORAN
+// ======================================================
+
 router.get(
   "/",
   authenticateToken,
   getReports
 );
 
-// Mengambil statistik laporan.
 router.get(
   "/stats",
   authenticateToken,
   getReportStats
 );
 
-// Endpoint khusus admin.
-// Harus berada sebelum route /:id.
 router.get(
   "/admin",
   authenticateToken,
@@ -52,7 +79,10 @@ router.get(
   getAdminReports
 );
 
-// Membuat laporan warga.
+// ======================================================
+// BUAT LAPORAN WARGA
+// ======================================================
+
 router.post(
   "/",
   authenticateToken,
@@ -61,7 +91,10 @@ router.post(
   createReport
 );
 
-// Upload foto progres atau penyelesaian.
+// ======================================================
+// FOTO PROGRES DAN PENYELESAIAN
+// ======================================================
+
 router.post(
   "/:id/photos",
   authenticateToken,
@@ -70,21 +103,44 @@ router.post(
   uploadReportProgressPhoto
 );
 
-// Mengambil foto progres dan penyelesaian.
 router.get(
   "/:id/photos",
   authenticateToken,
   getReportProgressPhotos
 );
 
-// Mengambil detail laporan.
+// ======================================================
+// RESPONS PENUGASAN OLEH PETUGAS
+// ======================================================
+
+router.patch(
+  "/:id/assignment-response",
+  authenticateToken,
+  authorizeRole("petugas"),
+  respondToAssignment
+);
+
+// ======================================================
+// PENUGASAN ULANG OLEH ADMIN
+// ======================================================
+
+router.patch(
+  "/:id/reassign",
+  authenticateToken,
+  authorizeRole("admin"),
+  reassignRejectedAssignment
+);
+
+// ======================================================
+// DETAIL DAN STATUS LAPORAN
+// ======================================================
+
 router.get(
   "/:id",
   authenticateToken,
   getReportById
 );
 
-// Memperbarui status laporan.
 router.patch(
   "/:id/status",
   authenticateToken,
@@ -92,7 +148,7 @@ router.patch(
   updateReportStatus
 );
 
-// Menugaskan laporan kepada petugas.
+// Penugasan pertama setelah laporan diverifikasi.
 router.patch(
   "/:id/assign",
   authenticateToken,

@@ -35,6 +35,7 @@ import {
 } from '../../services/report'
 
 import { getStoredUser } from '../../services/auth'
+import { useConfirmDialog } from '../../components/ConfirmDialog'
 import './DetailLaporan.css'
 
 type UserRole = 'warga' | 'admin' | 'petugas'
@@ -116,6 +117,7 @@ function formatDate(date: string | null | undefined): string {
 
 function DetailLaporan() {
   const { id } = useParams<{ id: string }>()
+  const { confirm, dialog } = useConfirmDialog()
 
   const user = getStoredUser()
   const role = user?.role as UserRole | undefined
@@ -165,6 +167,8 @@ function DetailLaporan() {
   const beforePhotoUploaded = Boolean(beforePhotoData)
   const completionPhotoUploaded = Boolean(completionPhotoData)
 
+  // ==================== AMBIL DETAIL LAPORAN ====================
+
   const fetchReport = async () => {
     if (!id || !/^\d+$/.test(id) || Number(id) <= 0) {
       setMessage('ID laporan tidak valid.')
@@ -191,6 +195,7 @@ function DetailLaporan() {
     } catch (error) {
       setReport(null)
       setPhotos([])
+
       setMessage(
         error instanceof Error
           ? error.message
@@ -239,7 +244,7 @@ function DetailLaporan() {
       }
     }
 
-    loadReport()
+    void loadReport()
 
     return () => {
       active = false
@@ -277,6 +282,8 @@ function DetailLaporan() {
     }
   }, [beforePreview, completionPreview])
 
+  // ==================== PILIH FOTO ====================
+
   const handleSelectPhoto = (
     file: File | undefined,
     type: ReportPhotoType,
@@ -300,18 +307,22 @@ function DetailLaporan() {
 
     if (type === 'PROGRESS') {
       setBeforePhoto(file)
+
       setBeforePreview((oldPreview) => {
         if (oldPreview) URL.revokeObjectURL(oldPreview)
         return previewUrl
       })
     } else {
       setCompletionPhoto(file)
+
       setCompletionPreview((oldPreview) => {
         if (oldPreview) URL.revokeObjectURL(oldPreview)
         return previewUrl
       })
     }
   }
+
+  // ==================== UNGGAH FOTO ====================
 
   const handleUploadPhoto = async (type: ReportPhotoType) => {
     if (!report) return
@@ -332,12 +343,20 @@ function DetailLaporan() {
       return
     }
 
-    const confirmation =
-      type === 'PROGRESS'
-        ? 'Unggah foto kondisi awal laporan ini?'
-        : 'Unggah foto dan catatan penyelesaian laporan ini?'
+    const accepted = await confirm({
+      title:
+        type === 'PROGRESS'
+          ? 'Unggah foto kondisi awal?'
+          : 'Simpan bukti penyelesaian?',
+      description:
+        type === 'PROGRESS'
+          ? 'Foto kondisi awal akan disimpan sebagai bukti sebelum pengerjaan dimulai.'
+          : 'Foto dan catatan penyelesaian akan disimpan sebagai bukti akhir penanganan.',
+      confirmText: 'Ya, unggah foto',
+      tone: 'primary',
+    })
 
-    if (!window.confirm(confirmation)) return
+    if (!accepted) return
 
     try {
       setIsSaving(true)
@@ -360,6 +379,7 @@ function DetailLaporan() {
       } else {
         setCompletionPhoto(null)
         setCompletionPreview('')
+
         setSuccessMessage(
           'Foto dan catatan penyelesaian berhasil disimpan.',
         )
@@ -376,6 +396,8 @@ function DetailLaporan() {
       setIsSaving(false)
     }
   }
+
+  // ==================== UBAH STATUS ====================
 
   const handleUpdateStatus = async (status: ReportStatus) => {
     if (!report) return
@@ -410,18 +432,52 @@ function DetailLaporan() {
       return
     }
 
-    const confirmation =
-      status === 'TERVERIFIKASI'
-        ? 'Verifikasi laporan ini?'
-        : status === 'DITOLAK'
-          ? 'Tolak laporan ini?'
-          : status === 'DITANGANI'
-            ? 'Mulai pengerjaan laporan ini?'
-            : status === 'DITUGASKAN'
-              ? 'Batalkan pengerjaan dan kembalikan laporan ke daftar tugas?'
-              : 'Tandai laporan ini selesai?'
+    const actionDialog = {
+      TERVERIFIKASI: {
+        title: 'Verifikasi laporan?',
+        description:
+          'Laporan ini akan dinyatakan valid dan dapat dilanjutkan ke proses penugasan.',
+        confirmText: 'Ya, verifikasi',
+        tone: 'success' as const,
+      },
+      DITOLAK: {
+        title: 'Tolak laporan ini?',
+        description: `Laporan akan ditolak dengan alasan: "${rejectionReason.trim()}". Tindakan ini akan tercatat pada riwayat laporan warga.`,
+        confirmText: 'Ya, tolak laporan',
+        tone: 'danger' as const,
+      },
+      DITANGANI: {
+        title: 'Mulai pengerjaan?',
+        description:
+          'Status laporan akan berubah menjadi sedang ditangani. Pastikan foto kondisi awal sudah diunggah.',
+        confirmText: 'Ya, mulai pengerjaan',
+        tone: 'primary' as const,
+      },
+      DITUGASKAN: {
+        title: 'Batalkan pengerjaan?',
+        description: `Laporan akan dikembalikan ke daftar tugas dengan alasan: "${cancellationReason.trim()}".`,
+        confirmText: 'Ya, batalkan pengerjaan',
+        tone: 'danger' as const,
+      },
+      SELESAI: {
+        title: 'Selesaikan laporan?',
+        description:
+          'Pastikan pekerjaan sudah benar-benar selesai dan foto serta catatan penyelesaian sudah tersimpan.',
+        confirmText: 'Ya, tandai selesai',
+        tone: 'success' as const,
+      },
+      BARU: {
+        title: 'Perbarui status laporan?',
+        description:
+          'Pastikan perubahan status yang dipilih sudah benar.',
+        confirmText: 'Ya, lanjutkan',
+        tone: 'primary' as const,
+      },
+    }[status]
 
-    if (!window.confirm(confirmation)) return
+    const accepted = await confirm(actionDialog)
+
+    if (!accepted) return
 
     try {
       setIsSaving(true)
@@ -458,15 +514,27 @@ function DetailLaporan() {
     }
   }
 
+  // ==================== TUGASKAN PETUGAS ====================
+
   const handleAssignPetugas = async () => {
     if (!report || !selectedPetugas) {
       setMessage('Pilih petugas terlebih dahulu.')
       return
     }
 
-    if (!window.confirm('Tugaskan laporan ini kepada petugas terpilih?')) {
-      return
-    }
+    const selectedOfficerName =
+      petugasList.find(
+        (petugas) => String(petugas.id) === String(selectedPetugas),
+      )?.name || 'petugas terpilih'
+
+    const accepted = await confirm({
+      title: 'Tugaskan laporan?',
+      description: `Laporan ini akan diberikan kepada ${selectedOfficerName} untuk ditangani.`,
+      confirmText: 'Ya, tugaskan',
+      tone: 'primary',
+    })
+
+    if (!accepted) return
 
     try {
       setIsSaving(true)
@@ -487,6 +555,8 @@ function DetailLaporan() {
       setIsSaving(false)
     }
   }
+
+  // ==================== TAMPILAN LOADING ====================
 
   if (isLoading) {
     return (
@@ -510,11 +580,14 @@ function DetailLaporan() {
             <div className="detail-not-found-icon">
               <FileText size={30} />
             </div>
+
             <h1>Detail laporan tidak tersedia</h1>
+
             <p>
               {message ||
                 'Laporan tidak ditemukan atau Anda tidak memiliki akses.'}
             </p>
+
             <Link to={backPath} className="detail-back-button">
               <ArrowLeft size={17} />
               Kembali ke {backLabel}
@@ -560,7 +633,9 @@ function DetailLaporan() {
           <span className="detail-eyebrow">
             DETAIL LAPORAN · {role?.toUpperCase() || 'PENGGUNA'}
           </span>
+
           <h1>Informasi Laporan</h1>
+
           <p>
             {role === 'admin'
               ? 'Periksa laporan dan kelola proses verifikasi serta penugasan.'
@@ -590,6 +665,7 @@ function DetailLaporan() {
           <section className="detail-report-card">
             <div className="detail-report-top">
               <span className="detail-report-id">#{report.id}</span>
+
               <span className={`detail-status ${getStatusClass(status)}`}>
                 {getStatusLabel(status)}
               </span>
@@ -686,6 +762,7 @@ function DetailLaporan() {
                 <div className="detail-rejected-icon">
                   <XCircle size={24} />
                 </div>
+
                 <div>
                   <span>STATUS LAPORAN</span>
                   <h2>Laporan ditolak</h2>
@@ -707,11 +784,13 @@ function DetailLaporan() {
                 {beforePhotoData && (
                   <div className="detail-progress-photo">
                     <h3>Foto Kondisi Awal</h3>
+
                     <img
                       className="detail-report-photo"
                       src={beforePhotoData.photo_url}
                       alt="Foto kondisi awal"
                     />
+
                     <small>
                       Diunggah pada {formatDate(beforePhotoData.created_at)}
                     </small>
@@ -721,11 +800,13 @@ function DetailLaporan() {
                 {completionPhotoData && (
                   <div className="detail-progress-photo">
                     <h3>Foto Setelah Pengerjaan</h3>
+
                     <img
                       className="detail-report-photo"
                       src={completionPhotoData.photo_url}
                       alt="Foto setelah pengerjaan"
                     />
+
                     <small>
                       Diunggah pada {formatDate(completionPhotoData.created_at)}
                     </small>
@@ -744,6 +825,8 @@ function DetailLaporan() {
           </section>
 
           <div className="detail-right-column">
+            {/* ==================== TINDAKAN ADMIN ==================== */}
+
             {role === 'admin' && (
               <section className="detail-timeline-card detail-action-card">
                 <div className="detail-section-heading">
@@ -769,6 +852,7 @@ function DetailLaporan() {
                       <label htmlFor="rejectionReason">
                         Alasan penolakan
                       </label>
+
                       <textarea
                         id="rejectionReason"
                         value={rejectionReason}
@@ -796,7 +880,10 @@ function DetailLaporan() {
                 {status === 'TERVERIFIKASI' && (
                   <div className="detail-action-list">
                     <div className="detail-form-group">
-                      <label htmlFor="selectedPetugas">Pilih petugas</label>
+                      <label htmlFor="selectedPetugas">
+                        Pilih petugas
+                      </label>
+
                       <select
                         id="selectedPetugas"
                         value={selectedPetugas}
@@ -806,6 +893,7 @@ function DetailLaporan() {
                         disabled={isSaving}
                       >
                         <option value="">-- Pilih petugas --</option>
+
                         {petugasList.map((petugas) => (
                           <option key={petugas.id} value={petugas.id}>
                             {petugas.name}
@@ -834,6 +922,8 @@ function DetailLaporan() {
                 )}
               </section>
             )}
+
+            {/* ==================== TINDAKAN PETUGAS ==================== */}
 
             {role === 'petugas' && (
               <section className="detail-timeline-card detail-action-card">
@@ -1041,6 +1131,7 @@ function DetailLaporan() {
                       <label htmlFor="cancellationReason">
                         Alasan pembatalan pengerjaan
                       </label>
+
                       <textarea
                         id="cancellationReason"
                         value={cancellationReason}
@@ -1053,10 +1144,12 @@ function DetailLaporan() {
                         maxLength={2000}
                         disabled={isSaving}
                       />
+
                       <small>
                         {cancellationReason.trim().length}/2000 karakter.
                         Minimal 10 karakter.
                       </small>
+
                       <button
                         type="button"
                         className="detail-action-button detail-action-danger"
@@ -1091,12 +1184,15 @@ function DetailLaporan() {
               </section>
             )}
 
+            {/* ==================== TIMELINE ==================== */}
+
             <section className="detail-timeline-card">
               <div className="detail-section-heading">
                 <div>
                   <h2>Timeline Laporan</h2>
                   <p>Tahapan laporan berdasarkan status terkini.</p>
                 </div>
+
                 <span className="detail-timeline-count">
                   {isRejected
                     ? 'Ditolak'
@@ -1108,6 +1204,7 @@ function DetailLaporan() {
                 {progressSteps.map((step, index) => {
                   const isCompleted =
                     currentStep >= 0 && index < currentStep
+
                   const isCurrent = index === currentStep
 
                   return (
@@ -1128,6 +1225,7 @@ function DetailLaporan() {
                       <div className="detail-timeline-content">
                         <div className="detail-timeline-title">
                           <h3>{step.title}</h3>
+
                           {isCurrent && (
                             <span className="detail-current-label">
                               Status sekarang
@@ -1170,6 +1268,8 @@ function DetailLaporan() {
           <span>Bersama membangun lingkungan yang lebih baik.</span>
         </footer>
       </div>
+
+      {dialog}
     </main>
   )
 }

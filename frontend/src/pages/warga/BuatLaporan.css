@@ -113,10 +113,10 @@
   gap: 24px 28px;
 }
 
-/* Judul dan deskripsi mengambil lebar penuh */
 .create-report-form > .report-field:nth-child(1),
 .create-report-form > .report-field:nth-child(2),
 .create-report-form > .report-field:nth-child(5),
+.create-report-form > .report-field:nth-child(6),
 .create-report-form > .report-form-message,
 .create-report-form > .report-submit-button {
   grid-column: 1 / -1;
@@ -202,7 +202,7 @@
 
 /* Upload foto */
 .report-upload-area {
-  min-height: 125px;
+  min-height: 150px;
   padding: 18px;
   display: flex;
   flex-direction: column;
@@ -213,24 +213,66 @@
   border-radius: 11px;
   background: #f3faf5;
   color: #07834f;
-  cursor: pointer;
   text-align: center;
-  transition: 0.2s ease;
 }
 
-.report-upload-area:hover {
-  border-color: #07834f;
-  background: #e8f7ed;
-}
-
-.report-upload-area strong {
+.report-upload-area > strong {
   color: #176442;
   font-size: 12px;
 }
 
-.report-upload-area span {
+.report-upload-area > span {
   color: #84958a;
   font-size: 11px;
+}
+
+.report-photo-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 7px;
+}
+
+.report-camera-button,
+.report-gallery-button {
+  min-height: 38px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: none;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.report-camera-button {
+  background: #07834f;
+  color: #ffffff;
+}
+
+.report-camera-button:hover {
+  background: #056b45;
+}
+
+.report-gallery-button {
+  border: 1px solid #b8d9c3;
+  background: #ffffff;
+  color: #176442;
+}
+
+.report-gallery-button:hover {
+  background: #e8f7ed;
+}
+
+.report-camera-button:disabled,
+.report-gallery-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 /* Preview foto */
@@ -270,6 +312,29 @@
   cursor: pointer;
 }
 
+.report-photo-preview button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.report-photo-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+
+.report-photo-info strong {
+  color: #294a39;
+  font-size: 12px;
+}
+
+.report-photo-info small {
+  color: #84958a;
+  font-size: 11px;
+}
+
 /* Lokasi */
 .report-input-icon {
   position: relative;
@@ -303,6 +368,24 @@
   line-height: 1.6;
 }
 
+.report-message-error {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.report-message-success {
+  border-color: #a7f3d0;
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.report-message-info {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
 /* Tombol kirim */
 .report-submit-button {
   min-height: 49px;
@@ -325,6 +408,128 @@
 .report-submit-button:hover {
   background: #056b45;
   transform: translateY(-1px);
+}
+
+.report-submit-button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* ==================== MODAL KAMERA ==================== */
+
+.report-camera-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  padding: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(5, 25, 18, 0.78);
+  backdrop-filter: blur(4px);
+}
+
+.report-camera-modal {
+  width: 100%;
+  max-width: 650px;
+  padding: 22px;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 25px 70px rgba(0, 0, 0, 0.3);
+}
+
+.report-camera-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 15px;
+  margin-bottom: 18px;
+}
+
+.report-camera-header h2 {
+  margin: 0 0 6px;
+  color: #173d2e;
+  font-size: 19px;
+}
+
+.report-camera-header p {
+  margin: 0;
+  color: #819087;
+  font-size: 12px;
+}
+
+.report-camera-close {
+  width: 35px;
+  height: 35px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 50%;
+  background: #edf5ef;
+  color: #315b45;
+  cursor: pointer;
+}
+
+.report-camera-close:hover {
+  background: #dcece1;
+}
+
+.report-camera-video-shell {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 11px;
+  background: #101a15;
+}
+
+.report-camera-video {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+}
+
+.report-camera-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.report-camera-cancel,
+.report-camera-capture {
+  min-height: 43px;
+  padding: 0 17px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: none;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.report-camera-cancel {
+  background: #edf2ee;
+  color: #52665b;
+}
+
+.report-camera-cancel:hover {
+  background: #dfe9e2;
+}
+
+.report-camera-capture {
+  background: #07834f;
+  color: #ffffff;
+}
+
+.report-camera-capture:hover {
+  background: #056b45;
 }
 
 /* Navigasi bawah */
@@ -439,7 +644,7 @@
   }
 
   .create-report-form {
-    padding: 22px 20px 25px;
+    padding: 22px 20px 90px;
     display: flex;
     flex-direction: column;
     gap: 18px;
@@ -466,7 +671,44 @@
   }
 
   .report-upload-area {
-    min-height: 100px;
+    min-height: 140px;
+  }
+
+  .report-photo-actions {
+    width: 100%;
+    flex-direction: column;
+  }
+
+  .report-camera-button,
+  .report-gallery-button {
+    width: 100%;
+    min-height: 42px;
+  }
+
+  .report-camera-overlay {
+    padding: 12px;
+  }
+
+  .report-camera-modal {
+    padding: 15px;
+  }
+
+  .report-camera-header h2 {
+    font-size: 16px;
+  }
+
+  .report-camera-video-shell {
+    aspect-ratio: 4 / 3;
+  }
+
+  .report-camera-footer {
+    justify-content: stretch;
+  }
+
+  .report-camera-cancel,
+  .report-camera-capture {
+    flex: 1;
+    padding: 0 10px;
   }
 
   .report-bottom-nav {
@@ -516,49 +758,4 @@
   .report-category-chip {
     padding: 0 11px;
   }
-}
-
-
-.report-message-error {
-  border-color: #fecaca;
-  background: #fef2f2;
-  color: #b91c1c;
-}
-
-.report-message-success {
-  border-color: #a7f3d0;
-  background: #ecfdf5;
-  color: #047857;
-}
-
-.report-message-info {
-  border-color: #bfdbfe;
-  background: #eff6ff;
-  color: #1d4ed8;
-}
-
-.report-submit-button:disabled {
-  opacity: 0.65;
-  cursor: not-allowed;
-  transform: none;
-}
-
-
-/* Informasi foto yang dipilih */
-.report-photo-info {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  overflow-wrap: anywhere;
-}
-
-.report-photo-info strong {
-  color: #294a39;
-  font-size: 12px;
-}
-
-.report-photo-info small {
-  color: #84958a;
-  font-size: 11px;
 }

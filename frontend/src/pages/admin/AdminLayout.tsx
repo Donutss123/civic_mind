@@ -1,9 +1,11 @@
+
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard,
   FileCheck2,
   ClipboardList,
+  ClipboardCheck,
   Users,
   LogOut,
   Leaf,
@@ -11,11 +13,13 @@ import {
   Menu,
   X,
 } from 'lucide-react'
+
 import {
   clearSession,
   getCurrentUser,
   type AuthUser,
 } from '../../services/auth'
+
 import './AdminPages.css'
 
 interface AdminLayoutProps {
@@ -129,6 +133,19 @@ export default function AdminLayout({
           >
             <FileCheck2 size={18} />
             <span>Verifikasi Laporan</span>
+          </NavLink>
+
+          <NavLink
+            to="/admin/penanganan"
+            className={({ isActive }) =>
+              `admin-nav-item-v2 ${
+                isActive ? 'active' : ''
+              }`
+            }
+            onClick={() => setMobileOpen(false)}
+          >
+            <ClipboardCheck size={18} />
+            <span>Daftar Penanganan</span>
           </NavLink>
 
           <NavLink
