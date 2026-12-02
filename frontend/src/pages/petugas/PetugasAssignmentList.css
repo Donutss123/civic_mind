@@ -1,0 +1,97 @@
+
+.petugas-assignment-page {
+  width: 100%;
+  min-width: 0;
+}
+
+.petugas-assignment-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  margin-bottom: 20px;
+  padding: 19px;
+  border: 1px solid #dce9e1;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.petugas-assignment-summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.petugas-assignment-summary > div > span {
+  color: #07834f;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+}
+
+.petugas-assignment-summary > div > strong {
+  color: #173c31;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 23px;
+}
+
+.petugas-assignment-summary > div > small {
+  color: #84938a;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.petugas-list-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 11px;
+  margin-top: 13px;
+}
+
+.petugas-active-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #1d4ed8;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.petugas-completion-description {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid #cce9d7;
+  border-radius: 9px;
+  background: #f2fbf5;
+}
+
+.petugas-completion-description strong {
+  color: #047857;
+  font-size: 10px;
+}
+
+.petugas-completion-description p {
+  margin: 6px 0 0;
+  color: #52685d;
+  font-size: 11px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 700px) {
+  .petugas-assignment-summary {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .petugas-list-card-footer {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .petugas-list-card-footer .petugas-detail-link {
+    width: 100%;
+  }
+}

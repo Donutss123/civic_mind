@@ -1,4 +1,32 @@
 
+/* =====================================================
+   TOOLBAR DAFTAR PENGGUNA
+===================================================== */
+
+.admin-users-top-v2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  margin-bottom: 20px;
+}
+
+.admin-users-top-v2 h2 {
+  margin: 0 0 5px;
+  color: #183d31;
+  font-size: 16px;
+}
+
+.admin-users-top-v2 p {
+  margin: 0;
+  color: #84938a;
+  font-size: 11px;
+}
+
+/* =====================================================
+   SEARCH
+===================================================== */
+
 .admin-user-search-wrap {
   position: relative;
   display: flex;
@@ -18,28 +46,69 @@
   padding-left: 36px;
 }
 
-.admin-user-detail-button {
+/* =====================================================
+   TOMBOL TAMBAH PETUGAS
+===================================================== */
+
+.admin-add-petugas-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 34px;
-  padding: 0 10px;
-  border: 1px solid #b9dfca;
-  border-radius: 8px;
-  color: #07834f;
-  background: #effaf3;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 15px;
+  border: 1px solid #07834f;
+  border-radius: 9px;
+  color: #ffffff;
+  background: #07834f;
   font-family: inherit;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
+  transition: 0.2s;
 }
 
-.admin-user-detail-button:hover {
-  color: #ffffff;
-  background: #07834f;
+.admin-add-petugas-button:hover:not(:disabled) {
+  background: #066b41;
+  border-color: #066b41;
 }
+
+.admin-add-petugas-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* =====================================================
+   FOTO PROFIL PADA TABEL
+===================================================== */
+
+.admin-user-photo-v2 {
+  position: relative;
+  display: grid;
+  flex: 0 0 38px;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  overflow: hidden;
+  border-radius: 50%;
+  color: #047857;
+  background: #d1fae5;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.admin-user-photo-v2 img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* =====================================================
+   MODAL UMUM
+===================================================== */
 
 .admin-user-modal-overlay {
   position: fixed;
@@ -52,6 +121,10 @@
   background: rgba(10, 35, 26, 0.58);
   backdrop-filter: blur(4px);
 }
+
+/* =====================================================
+   MODAL DETAIL PENGGUNA
+===================================================== */
 
 .admin-user-detail-modal {
   width: 100%;
@@ -86,8 +159,16 @@
   font-size: 23px;
 }
 
+.admin-user-modal-heading p {
+  margin: 7px 0 0;
+  color: #84938a;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
 .admin-user-modal-close {
   display: grid;
+  flex: 0 0 36px;
   place-items: center;
   width: 36px;
   height: 36px;
@@ -96,6 +177,11 @@
   color: #718078;
   background: #ffffff;
   cursor: pointer;
+}
+
+.admin-user-modal-close:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .admin-user-modal-profile {
@@ -110,19 +196,30 @@
 }
 
 .admin-user-modal-avatar {
+  position: relative;
   display: grid;
+  flex: 0 0 58px;
   place-items: center;
-  width: 48px;
-  height: 48px;
+  width: 58px;
+  height: 58px;
+  overflow: hidden;
   border-radius: 50%;
   color: #047857;
   background: #d1fae5;
-  font-size: 19px;
+  font-size: 20px;
   font-weight: 800;
 }
 
+.admin-user-modal-avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .admin-user-modal-profile strong,
-.admin-user-modal-profile span {
+.admin-user-modal-profile div span {
   display: block;
 }
 
@@ -214,7 +311,238 @@
   cursor: pointer;
 }
 
+/* =====================================================
+   MODAL TAMBAH PETUGAS
+===================================================== */
+
+.admin-create-petugas-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  max-width: 760px;
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: 25px;
+  border: 1px solid #e1ebe4;
+  border-radius: 17px;
+  background: #ffffff;
+  box-shadow: 0 22px 70px rgba(0, 0, 0, 0.2);
+}
+
+.admin-create-petugas-form {
+  display: flex;
+  flex-direction: column;
+  gap: 19px;
+}
+
+/* Foto */
+.admin-create-photo-section {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  padding: 16px;
+  border: 1px solid #e1ebe4;
+  border-radius: 12px;
+  background: #f8fbf9;
+}
+
+.admin-create-photo-picker {
+  display: grid;
+  flex: 0 0 110px;
+  place-items: center;
+  width: 110px;
+  height: 110px;
+  overflow: hidden;
+  border: 1.5px dashed #a8cdb6;
+  border-radius: 12px;
+  color: #07834f;
+  background: #effaf3;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.admin-create-photo-picker:hover {
+  border-color: #07834f;
+  background: #e8f7ed;
+}
+
+.admin-create-photo-picker > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  text-align: center;
+}
+
+.admin-create-photo-picker strong {
+  color: #244b3c;
+  font-size: 10px;
+}
+
+.admin-create-photo-picker small {
+  color: #84938a;
+  font-size: 8px;
+  line-height: 1.4;
+}
+
+.admin-create-photo-picker img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.admin-create-photo-section > div:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.admin-create-photo-section > div > strong {
+  color: #244b3c;
+  font-size: 12px;
+}
+
+.admin-create-photo-section > div > small {
+  color: #84938a;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.admin-create-photo-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-wrap: anywhere;
+  color: #07834f;
+  font-size: 10px;
+}
+
+/* Grid input */
+.admin-create-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px;
+}
+
+.admin-create-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.admin-create-field-full {
+  grid-column: 1 / -1;
+}
+
+.admin-create-field label {
+  color: #52665b;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.admin-create-field input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid #dce7df;
+  border-radius: 8px;
+  outline: none;
+  color: #183d31;
+  background: #ffffff;
+  font-family: inherit;
+  font-size: 11px;
+}
+
+.admin-create-field input:focus {
+  border-color: #07834f;
+  box-shadow: 0 0 0 3px rgba(7, 131, 79, 0.08);
+}
+
+.admin-create-field input:disabled {
+  background: #f4f7f5;
+}
+
+/* Keterangan role */
+.admin-create-role-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 9px;
+  color: #047857;
+  background: #ecfdf5;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+/* Tombol form */
+.admin-create-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 9px;
+  padding-top: 15px;
+  border-top: 1px solid #e8eee9;
+}
+
+.admin-create-cancel {
+  min-height: 40px;
+  padding: 0 17px;
+  border: 1px solid #d4e0d8;
+  border-radius: 9px;
+  color: #52665b;
+  background: #ffffff;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.admin-create-cancel:hover:not(:disabled) {
+  background: #f5f8f6;
+}
+
+.admin-create-cancel:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.admin-create-spinner {
+  animation: admin-create-spin 1s linear infinite;
+}
+
+@keyframes admin-create-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Notifikasi */
+.admin-success-v2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* =====================================================
+   RESPONSIVE
+===================================================== */
+
 @media (max-width: 700px) {
+  .admin-users-top-v2 {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .admin-users-top-v2 .admin-add-petugas-button {
+    width: 100%;
+  }
+
   .admin-user-search-wrap {
     width: 100%;
   }
@@ -223,7 +551,8 @@
     grid-template-columns: 1fr;
   }
 
-  .admin-user-detail-modal {
+  .admin-user-detail-modal,
+  .admin-create-petugas-modal {
     padding: 19px 15px;
   }
 
@@ -237,6 +566,33 @@
   }
 
   .admin-user-modal-footer button {
+    width: 100%;
+  }
+
+  .admin-create-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-create-field-full {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 420px) {
+  .admin-create-photo-section {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .admin-create-photo-picker {
+    align-self: center;
+  }
+
+  .admin-create-actions {
+    flex-direction: column-reverse;
+  }
+
+  .admin-create-actions button {
     width: 100%;
   }
 }

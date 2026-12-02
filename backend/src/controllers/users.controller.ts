@@ -6,9 +6,12 @@ import { AuthenticatedRequest } from "../middleware/auth.middleware";
 import { pool } from "../config/database";
 import {
   uploadProfilePhoto,
-  deleteProfilePhoto,
-  getProfilePhotoUrl
+  deleteProfilePhoto
 } from "../services/profilePhoto.service";
+import {
+  getProfileTable,
+  getUserProfileById
+} from "../services/userProfile.service";
 
 const updateProfileSchema = z.object({
   name: z.string().trim().min(2, "Nama minimal 2 karakter").max(100),
@@ -22,13 +25,18 @@ const changePasswordSchema = z.object({
     .max(72, "Password baru maksimal 72 karakter")
 });
 
-// ==================== GET DAFTAR PETUGAS ====================
+// =====================================================
+// GET DAFTAR PETUGAS
+// =====================================================
 
 export async function getPetugas(req: Request, res: Response) {
   try {
     const authenticatedReq = req as AuthenticatedRequest;
 
-    if (!authenticatedReq.user || authenticatedReq.user.role !== "admin") {
+    if (
+      !authenticatedReq.user ||
+      authenticatedReq.user.role !== "admin"
+    ) {
       return res.status(403).json({
         success: false,
         message: "Akses hanya untuk admin"
@@ -36,10 +44,16 @@ export async function getPetugas(req: Request, res: Response) {
     }
 
     const result = await pool.query(
-      `SELECT id, name
-       FROM public.users
-       WHERE role = 'petugas'
-       ORDER BY name ASC`
+      `SELECT
+         u.id,
+         u.name,
+         u.email,
+         pp.avatar_url
+       FROM public.users u
+       LEFT JOIN public.petugas_profiles pp
+         ON pp.user_id = u.id
+       WHERE u.role = 'petugas'
+       ORDER BY u.name ASC`
     );
 
     return res.status(200).json({
@@ -52,12 +66,14 @@ export async function getPetugas(req: Request, res: Response) {
 
     return res.status(500).json({
       success: false,
-      message: "Terjadi kesalahan server"
+      message: "Gagal mengambil daftar petugas"
     });
   }
 }
 
-// ==================== UPDATE PROFIL WARGA ====================
+// =====================================================
+// UPDATE PROFIL WARGA / PETUGAS
+// =====================================================
 
 export async function updateMyProfile(req: Request, res: Response) {
   try {
@@ -68,6 +84,13 @@ export async function updateMyProfile(req: Request, res: Response) {
       return res.status(401).json({
         success: false,
         message: "Tidak terautentikasi"
+      });
+    }
+
+    if (!["warga", "petugas"].includes(authenticatedUser.role)) {
+      return res.status(403).json({
+        success: false,
+        message: "Role ini tidak dapat mengubah profil melalui endpoint ini"
       });
     }
 
@@ -91,34 +114,31 @@ export async function updateMyProfile(req: Request, res: Response) {
        SET name = $1,
            email = $2
        WHERE id = $3
-         AND role = 'warga'
-       RETURNING id, name, email, role, avatar_url`,
-      [name, email, authenticatedUser.id]
+         AND role = $4
+       RETURNING id`,
+      [
+        name,
+        email,
+        authenticatedUser.id,
+        authenticatedUser.role
+      ]
     );
 
     if (result.rows.length === 0) {
       return res.status(404).json({
         success: false,
-        message: "Data warga tidak ditemukan"
+        message: "Data pengguna tidak ditemukan"
       });
     }
 
-    const user = result.rows[0];
-
-    const avatarUrl = user.avatar_url
-      ? await getProfilePhotoUrl(user.avatar_url)
-      : null;
+    const updatedUser = await getUserProfileById(
+      authenticatedUser.id
+    );
 
     return res.status(200).json({
       success: true,
       message: "Profil berhasil diperbarui",
-      data: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        avatar_url: avatarUrl
-      }
+      data: updatedUser
     });
   } catch (error: any) {
     if (error.code === "23505") {
@@ -132,12 +152,14 @@ export async function updateMyProfile(req: Request, res: Response) {
 
     return res.status(500).json({
       success: false,
-      message: "Terjadi kesalahan server"
+      message: "Gagal memperbarui profil"
     });
   }
 }
 
-// ==================== UPLOAD FOTO PROFIL ====================
+// =====================================================
+// UPLOAD FOTO PROFIL WARGA / PETUGAS
+// =====================================================
 
 export async function uploadMyAvatar(req: Request, res: Response) {
   let uploadedPath: string | null = null;
@@ -153,6 +175,13 @@ export async function uploadMyAvatar(req: Request, res: Response) {
       });
     }
 
+    if (!["warga", "petugas"].includes(authenticatedUser.role)) {
+      return res.status(403).json({
+        success: false,
+        message: "Role ini tidak dapat mengubah foto profil"
+      });
+    }
+
     if (!req.file) {
       return res.status(400).json({
         success: false,
@@ -160,62 +189,63 @@ export async function uploadMyAvatar(req: Request, res: Response) {
       });
     }
 
+    const profileTable = getProfileTable(
+      authenticatedUser.role
+    );
+
     const existingResult = await pool.query(
       `SELECT avatar_url
-       FROM public.users
-       WHERE id = $1 AND role = 'warga'`,
+       FROM public.${profileTable}
+       WHERE user_id = $1`,
       [authenticatedUser.id]
     );
 
     if (existingResult.rows.length === 0) {
       return res.status(404).json({
         success: false,
-        message: "Data warga tidak ditemukan"
+        message: "Data profil tidak ditemukan"
       });
     }
 
     const oldAvatarPath: string | null =
       existingResult.rows[0].avatar_url;
 
-    // Ubah ID menjadi string agar sesuai dengan tipe layanan foto.
+    // Upload foto baru ke Supabase Storage.
     uploadedPath = await uploadProfilePhoto(
       String(authenticatedUser.id),
       req.file
     );
 
-    const signedUrl = await getProfilePhotoUrl(uploadedPath);
-
-    const result = await pool.query(
-      `UPDATE public.users
-       SET avatar_url = $1
-       WHERE id = $2
-         AND role = 'warga'
-       RETURNING id, name, email, role`,
+    // Update lokasi foto pada tabel sesuai role.
+    await pool.query(
+      `UPDATE public.${profileTable}
+       SET avatar_url = $1,
+           updated_at = NOW()
+       WHERE user_id = $2`,
       [uploadedPath, authenticatedUser.id]
     );
 
-    if (result.rows.length === 0) {
-      return res.status(404).json({
-        success: false,
-        message: "Data warga tidak ditemukan"
-      });
-    }
-
-    // Database sudah berhasil diperbarui.
+    // Database berhasil diperbarui.
+    const savedPath = uploadedPath;
     uploadedPath = null;
 
-    // Hapus foto lama setelah foto baru berhasil disimpan.
+    // Hapus foto sebelumnya setelah foto baru tersimpan.
     if (oldAvatarPath) {
       await deleteProfilePhoto(oldAvatarPath);
+    }
+
+    const updatedUser = await getUserProfileById(
+      authenticatedUser.id
+    );
+
+    if (!updatedUser) {
+      throw new Error("Gagal mengambil profil setelah foto diperbarui");
     }
 
     return res.status(200).json({
       success: true,
       message: "Foto profil berhasil diperbarui",
-      data: {
-        ...result.rows[0],
-        avatar_url: signedUrl
-      }
+      data: updatedUser
     });
   } catch (error) {
     if (uploadedPath) {
@@ -231,7 +261,10 @@ export async function uploadMyAvatar(req: Request, res: Response) {
   }
 }
 
-// ==================== UBAH PASSWORD ====================
+// =====================================================
+// UBAH PASSWORD KHUSUS WARGA
+// Petugas tidak memiliki akses ke endpoint ini.
+// =====================================================
 
 export async function updateMyPassword(req: Request, res: Response) {
   try {
@@ -242,6 +275,13 @@ export async function updateMyPassword(req: Request, res: Response) {
       return res.status(401).json({
         success: false,
         message: "Tidak terautentikasi"
+      });
+    }
+
+    if (authenticatedUser.role !== "warga") {
+      return res.status(403).json({
+        success: false,
+        message: "Fitur ubah password hanya tersedia untuk warga"
       });
     }
 
@@ -275,9 +315,18 @@ export async function updateMyPassword(req: Request, res: Response) {
       });
     }
 
+    const passwordHash = userResult.rows[0].password_hash;
+
+    if (!passwordHash) {
+      return res.status(400).json({
+        success: false,
+        message: "Akun ini tidak menggunakan login password"
+      });
+    }
+
     const validPassword = await bcrypt.compare(
       current_password,
-      userResult.rows[0].password_hash
+      passwordHash
     );
 
     if (!validPassword) {

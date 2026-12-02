@@ -1,5 +1,10 @@
 
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  Navigate,
+} from 'react-router-dom'
 
 import LandingPage from './pages/LandingPage'
 import AuthPage from './pages/auth/AuthPage'
@@ -17,6 +22,9 @@ import DaftarPenanganan from './pages/admin/DaftarPenanganan'
 import DaftarPengguna from './pages/admin/DaftarPengguna'
 
 import DashboardPetugas from './pages/petugas/DashboardPetugas'
+import DaftarTugasPetugas from './pages/petugas/DaftarTugasPetugas'
+import TugasSelesaiPetugas from './pages/petugas/TugasSelesaiPetugas'
+import ProfilPetugas from './pages/petugas/ProfilPetugas'
 
 import ProtectedRoute from './components/ProtectedRoute'
 
@@ -24,7 +32,10 @@ function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<LandingPage />} />
+        <Route
+          path="/"
+          element={<LandingPage />}
+        />
 
         <Route
           path="/login"
@@ -146,6 +157,33 @@ function App() {
           element={
             <ProtectedRoute allowedRoles={['petugas']}>
               <DashboardPetugas />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/petugas/tugas"
+          element={
+            <ProtectedRoute allowedRoles={['petugas']}>
+              <DaftarTugasPetugas />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/petugas/tugas-selesai"
+          element={
+            <ProtectedRoute allowedRoles={['petugas']}>
+              <TugasSelesaiPetugas />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/petugas/profil"
+          element={
+            <ProtectedRoute allowedRoles={['petugas']}>
+              <ProfilPetugas />
             </ProtectedRoute>
           }
         />

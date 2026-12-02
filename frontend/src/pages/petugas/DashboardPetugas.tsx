@@ -1,111 +1,47 @@
 
-import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import {
-  LayoutDashboard,
   FileText,
-  LogOut,
-  Bell,
-  Leaf,
   Clock3,
   CheckCircle2,
   TrendingUp,
   MapPin,
   CalendarDays,
   ArrowUpRight,
-  Menu,
   RefreshCw,
   ChevronLeft,
   ChevronRight,
   Check,
   X,
-  UserCheck,
   ClipboardCheck,
+  ClipboardList,
 } from 'lucide-react'
-
-import {
-  clearSession,
-  getCurrentUser,
-  type AuthUser,
-} from '../../services/auth'
 
 import {
   getMyAssignmentsPaginated,
   getReportStats,
   respondToAssignment,
-  type AssignmentBucket,
   type ReportData,
   type ReportPagination,
-  type ReportStatistics,
 } from '../../services/report'
 
 import { useConfirmDialog } from '../../components/ConfirmDialog'
+import PetugasLayout from './PetugasLayout'
 import './DashboardPetugas.css'
+import './DashboardPetugasPages.css'
 import './AssignmentWorkflow.css'
 
 const ITEMS_PER_PAGE = 5
 
-const taskTabs: {
-  key: AssignmentBucket
-  label: string
-  description: string
-}[] = [
-  {
-    key: 'pending',
-    label: 'Menunggu Konfirmasi',
-    description: 'Penugasan baru yang membutuhkan keputusan petugas.',
-  },
-  {
-    key: 'active',
-    label: 'Tugas Aktif',
-    description: 'Penugasan yang sudah diterima dan sedang diproses.',
-  },
-  {
-    key: 'rejected',
-    label: 'Ditolak',
-    description: 'Penugasan yang sudah ditolak dan menunggu penugasan ulang admin.',
-  },
-  {
-    key: 'completed',
-    label: 'Tugas Selesai',
-    description: 'Daftar laporan yang sudah diselesaikan.',
-  },
-]
+function formatDate(value: string) {
+  const date = new Date(value)
 
-function getStatusLabel(status: string) {
-  switch (status) {
-    case 'DITUGASKAN':
-      return 'Menunggu Penanganan'
-    case 'DITANGANI':
-      return 'Sedang Ditangani'
-    case 'SELESAI':
-      return 'Selesai'
-    default:
-      return status
-  }
-}
-
-function getStatusClass(status: string) {
-  switch (status) {
-    case 'DITUGASKAN':
-      return 'admin-status-progress'
-    case 'DITANGANI':
-      return 'admin-status-progress'
-    case 'SELESAI':
-      return 'admin-status-done'
-    default:
-      return 'admin-status-new'
-  }
-}
-
-function formatDate(date: string) {
-  const parsedDate = new Date(date)
-
-  if (Number.isNaN(parsedDate.getTime())) {
+  if (Number.isNaN(date.getTime())) {
     return 'Tanggal tidak tersedia'
   }
 
-  return parsedDate.toLocaleDateString('id-ID', {
+  return date.toLocaleDateString('id-ID', {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
@@ -122,7 +58,7 @@ function StatCard({
   title: string
   value: number | string
   description: string
-  icon: React.ReactNode
+  icon: ReactNode
   color: string
 }) {
   return (
@@ -140,14 +76,11 @@ function StatCard({
   )
 }
 
-function DashboardPetugas() {
-  const navigate = useNavigate()
+export default function DashboardPetugas() {
   const { confirm, dialog } = useConfirmDialog()
 
-  const [user, setUser] = useState<AuthUser | null>(null)
-  const [reports, setReports] = useState<ReportData[]>([])
-  const [statistics, setStatistics] =
-    useState<ReportStatistics | null>(null)
+  const [pendingReports, setPendingReports] =
+    useState<ReportData[]>([])
 
   const [pagination, setPagination] = useState<ReportPagination>({
     page: 1,
@@ -156,12 +89,15 @@ function DashboardPetugas() {
     totalPages: 1,
   })
 
-  const [currentPage, setCurrentPage] = useState(1)
-  const [activeTab, setActiveTab] =
-    useState<AssignmentBucket>('pending')
+  const [summary, setSummary] = useState({
+    total: 0,
+    pending: 0,
+    active: 0,
+    completed: 0,
+  })
 
+  const [currentPage, setCurrentPage] = useState(1)
   const [isLoading, setIsLoading] = useState(true)
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
   const [savingId, setSavingId] = useState<string | null>(null)
 
@@ -174,83 +110,56 @@ function DashboardPetugas() {
   const [errorMessage, setErrorMessage] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
 
-  // ==================== CEK SESI PETUGAS ====================
+  // =====================================================
+  // AMBIL RINGKASAN DAN PENUGASAN MENUNGGU RESPONS
+  // =====================================================
 
-  useEffect(() => {
-    let isMounted = true
-
-    const fetchUser = async () => {
-      try {
-        const currentUser = await getCurrentUser()
-
-        if (!isMounted) return
-
-        if (!currentUser) {
-          clearSession()
-          navigate('/login', { replace: true })
-          return
-        }
-
-        if (currentUser.role !== 'petugas') {
-          navigate('/login', { replace: true })
-          return
-        }
-
-        setUser(currentUser)
-      } catch (error) {
-        if (isMounted) {
-          setErrorMessage(
-            error instanceof Error
-              ? error.message
-              : 'Gagal mengambil data pengguna.',
-          )
-        }
-      }
-    }
-
-    void fetchUser()
-
-    return () => {
-      isMounted = false
-    }
-  }, [navigate])
-
-  // ==================== AMBIL DATA TUGAS ====================
-
-  const fetchDashboardData = async (
-    page = currentPage,
-    bucket: AssignmentBucket = activeTab,
-  ) => {
+  const loadDashboard = async (page = currentPage) => {
     setIsLoading(true)
     setErrorMessage('')
 
     try {
-      const [assignmentResult, statsResult] = await Promise.all([
+      const [
+        pendingResult,
+        activeResult,
+        completedResult,
+        statsResult,
+      ] = await Promise.all([
         getMyAssignmentsPaginated(
-          bucket,
+          'pending',
           page,
           ITEMS_PER_PAGE,
         ),
+
+        getMyAssignmentsPaginated('active', 1, 1),
+
+        getMyAssignmentsPaginated('completed', 1, 1),
+
         getReportStats(),
       ])
 
-      setReports(assignmentResult.reports)
-      setPagination(assignmentResult.pagination)
-      setStatistics(statsResult)
+      setPendingReports(pendingResult.reports)
+      setPagination(pendingResult.pagination)
 
-      if (assignmentResult.pagination.page !== page) {
-        setCurrentPage(assignmentResult.pagination.page)
+      setSummary({
+        total: statsResult.summary.total,
+        pending: pendingResult.pagination.total,
+        active: activeResult.pagination.total,
+        completed: completedResult.pagination.total,
+      })
+
+      if (pendingResult.pagination.page !== page) {
+        setCurrentPage(pendingResult.pagination.page)
       }
     } catch (error) {
-      console.error('Gagal mengambil data dashboard petugas:', error)
+      console.error('DASHBOARD PETUGAS ERROR:', error)
 
-      setReports([])
-      setStatistics(null)
+      setPendingReports([])
 
       setErrorMessage(
         error instanceof Error
           ? error.message
-          : 'Gagal mengambil data dashboard.',
+          : 'Gagal mengambil data dashboard petugas.',
       )
     } finally {
       setIsLoading(false)
@@ -258,35 +167,12 @@ function DashboardPetugas() {
   }
 
   useEffect(() => {
-    void fetchDashboardData(currentPage, activeTab)
-  }, [currentPage, activeTab])
+    void loadDashboard(currentPage)
+  }, [currentPage])
 
-  // ==================== RINGKASAN TUGAS ====================
-
-  const totalReports = statistics?.summary.total ?? 0
-  const waitingReports = statistics?.summary.ditugaskan ?? 0
-  const processingReports = statistics?.summary.ditangani ?? 0
-  const completedReports = statistics?.summary.selesai ?? 0
-
-  const totalPages = pagination.totalPages
-  const hasPreviousPage = currentPage > 1
-  const hasNextPage = currentPage < totalPages
-
-  const selectedTab =
-    taskTabs.find((tab) => tab.key === activeTab) ?? taskTabs[0]
-
-  // ==================== GANTI TAB ====================
-
-  const handleTabChange = (tab: AssignmentBucket) => {
-    if (tab === activeTab) return
-
-    setActiveTab(tab)
-    setCurrentPage(1)
-    setErrorMessage('')
-    setSuccessMessage('')
-  }
-
-  // ==================== TERIMA PENUGASAN ====================
+  // =====================================================
+  // TERIMA PENUGASAN
+  // =====================================================
 
   const handleAcceptAssignment = async (report: ReportData) => {
     const accepted = await confirm({
@@ -308,10 +194,10 @@ function DashboardPetugas() {
       await respondToAssignment(report.id, 'DITERIMA')
 
       setSuccessMessage(
-        `Penugasan laporan #${report.id} berhasil diterima.`
+        `Penugasan laporan #${report.id} berhasil diterima. Tugas dapat dilihat di halaman Daftar Tugas.`,
       )
 
-      await fetchDashboardData(currentPage, activeTab)
+      await loadDashboard(currentPage)
     } catch (error) {
       setErrorMessage(
         error instanceof Error
@@ -323,7 +209,9 @@ function DashboardPetugas() {
     }
   }
 
-  // ==================== TOLAK PENUGASAN ====================
+  // =====================================================
+  // TOLAK PENUGASAN
+  // =====================================================
 
   const handleRejectAssignment = async (report: ReportData) => {
     const reason = (
@@ -332,7 +220,7 @@ function DashboardPetugas() {
 
     if (reason.length < 5) {
       setErrorMessage(
-        'Alasan penolakan penugasan minimal 5 karakter.'
+        'Alasan penolakan penugasan minimal 5 karakter.',
       )
       return
     }
@@ -341,8 +229,7 @@ function DashboardPetugas() {
       title: 'Tolak penugasan ini?',
       description:
         `Kamu akan menolak laporan #${report.id}. ` +
-        `Alasan: "${reason}". ` +
-        'Admin akan menerima alasan ini dan perlu menugaskan petugas lain.',
+        `Alasan: "${reason}". Admin akan menerima alasan ini untuk penugasan ulang.`,
       confirmText: 'Ya, tolak tugas',
       tone: 'danger',
     })
@@ -361,20 +248,20 @@ function DashboardPetugas() {
       )
 
       setSuccessMessage(
-        `Penugasan laporan #${report.id} berhasil ditolak. Admin akan melakukan penugasan ulang.`
+        `Penugasan laporan #${report.id} berhasil ditolak. Admin akan melakukan penugasan ulang.`,
       )
 
-      setRejectionTargets((previous) => ({
+      setRejectionTargets(previous => ({
         ...previous,
         [report.id]: false,
       }))
 
-      setRejectionReasons((previous) => ({
+      setRejectionReasons(previous => ({
         ...previous,
         [report.id]: '',
       }))
 
-      await fetchDashboardData(currentPage, activeTab)
+      await loadDashboard(currentPage)
     } catch (error) {
       setErrorMessage(
         error instanceof Error
@@ -386,558 +273,343 @@ function DashboardPetugas() {
     }
   }
 
-  // ==================== PAGINATION ====================
+  // =====================================================
+  // PAGINATION
+  // =====================================================
+
+  const hasPreviousPage = currentPage > 1
+  const hasNextPage = currentPage < pagination.totalPages
 
   const handlePreviousPage = () => {
     if (hasPreviousPage && !isLoading) {
-      setCurrentPage((previous) => previous - 1)
+      setCurrentPage(previous => previous - 1)
     }
   }
 
   const handleNextPage = () => {
     if (hasNextPage && !isLoading) {
-      setCurrentPage((previous) => previous + 1)
+      setCurrentPage(previous => previous + 1)
     }
   }
 
-  // ==================== LOGOUT ====================
-
-  const handleLogout = () => {
-    clearSession()
-    navigate('/login', { replace: true })
-  }
-
   return (
-    <div className="admin-layout petugas-layout">
-      <aside className="admin-sidebar">
-        <Link
-          to="/petugas/dashboard"
-          className="admin-brand"
+    <PetugasLayout
+      title="Dashboard Petugas"
+      subtitle="Pantau ringkasan pekerjaan dan respons penugasan baru dari admin."
+    >
+      {errorMessage && (
+        <div
+          className="petugas-message petugas-error"
+          role="alert"
         >
-          <span className="admin-brand-icon">
-            <Leaf size={22} />
+          {errorMessage}
+        </div>
+      )}
+
+      {successMessage && (
+        <div
+          className="petugas-message petugas-success"
+          role="status"
+        >
+          {successMessage}
+        </div>
+      )}
+
+      {/* RINGKASAN */}
+      <section className="admin-stats">
+        <StatCard
+          title="Total Laporan"
+          value={isLoading ? '—' : summary.total}
+          description="Semua laporan yang ditugaskan"
+          icon={<FileText size={21} />}
+          color="admin-stat-green"
+        />
+
+        <StatCard
+          title="Menunggu Respons"
+          value={isLoading ? '—' : summary.pending}
+          description="Perlu diterima atau ditolak"
+          icon={<Clock3 size={21} />}
+          color="admin-stat-orange"
+        />
+
+        <StatCard
+          title="Daftar Tugas Aktif"
+          value={isLoading ? '—' : summary.active}
+          description="Penugasan yang sudah diterima"
+          icon={<TrendingUp size={21} />}
+          color="admin-stat-blue"
+        />
+
+        <StatCard
+          title="Tugas Selesai"
+          value={isLoading ? '—' : summary.completed}
+          description="Pekerjaan yang telah selesai"
+          icon={<CheckCircle2 size={21} />}
+          color="admin-stat-purple"
+        />
+      </section>
+
+      {/* LINK HALAMAN TUGAS */}
+      <section className="petugas-quick-links">
+        <Link to="/petugas/tugas">
+          <span className="petugas-quick-link-icon">
+            <ClipboardList size={20} />
           </span>
-          <span>CivicMind</span>
+
+          <span>
+            <strong>Daftar Tugas</strong>
+            <small>Lihat dan lanjutkan pekerjaan aktif</small>
+          </span>
+
+          <ArrowUpRight size={17} />
         </Link>
 
-        <div className="admin-sidebar-label">
-          MENU PETUGAS
-        </div>
+        <Link to="/petugas/tugas-selesai">
+          <span className="petugas-quick-link-icon">
+            <CheckCircle2 size={20} />
+          </span>
 
-        <nav className="admin-navigation">
-          <Link
-            to="/petugas/dashboard"
-            className="admin-nav-item active"
-          >
-            <LayoutDashboard size={19} />
-            <span>Dashboard</span>
-          </Link>
+          <span>
+            <strong>Tugas Selesai</strong>
+            <small>Lihat riwayat pekerjaan yang selesai</small>
+          </span>
 
-          <a href="#daftar-tugas" className="admin-nav-item">
-            <FileText size={19} />
-            <span>Laporan Tugas</span>
-          </a>
-        </nav>
+          <ArrowUpRight size={17} />
+        </Link>
+      </section>
 
-        <div className="admin-sidebar-bottom">
-          <div className="admin-help-card">
-            <div className="admin-help-icon">
-              <Leaf size={20} />
-            </div>
-
-            <strong>Kerja nyata untuk lingkungan</strong>
-
+      {/* PENUGASAN MENUNGGU RESPONS */}
+      <section className="admin-panel admin-recent-panel">
+        <div className="admin-panel-heading">
+          <div>
+            <h2>Menunggu Konfirmasi Petugas</h2>
             <p>
-              Terima penugasan, tindak lanjuti laporan, dan
-              bantu selesaikan permasalahan lingkungan.
+              Penugasan baru yang membutuhkan keputusan kamu.
             </p>
           </div>
 
           <button
             type="button"
-            className="admin-logout"
-            onClick={handleLogout}
+            className="petugas-refresh-button"
+            onClick={() => void loadDashboard(currentPage)}
+            disabled={isLoading}
           >
-            <LogOut size={18} />
-            <span>Keluar</span>
+            <RefreshCw size={15} />
+            Muat Ulang
           </button>
         </div>
-      </aside>
 
-      <main className="admin-main">
-        <header className="admin-topbar">
-          <button
-            type="button"
-            className="admin-mobile-menu-button"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            aria-label="Buka navigasi"
-          >
-            <Menu size={21} />
-          </button>
-
-          <div className="admin-mobile-brand">
-            <Leaf size={21} />
-            <strong>CivicMind</strong>
-          </div>
-
-          <div className="admin-topbar-label">
-            Panel Petugas
-          </div>
-
-          <div className="admin-topbar-right">
-            <button
-              type="button"
-              className="admin-notification"
-              aria-label="Notifikasi"
-            >
-              <Bell size={19} />
-              <span />
-            </button>
-
-            <div className="admin-user">
-              <div className="admin-avatar">
-                {user?.name?.charAt(0).toUpperCase() || 'P'}
-              </div>
-
-              <div>
-                <strong>{user?.name || 'Memuat petugas...'}</strong>
-                <small>Petugas Lapangan</small>
-              </div>
+        <div className="admin-report-list">
+          {isLoading ? (
+            <div className="petugas-assignment-empty">
+              <p>Memuat penugasan...</p>
             </div>
-          </div>
-        </header>
+          ) : pendingReports.length === 0 ? (
+            <div className="petugas-assignment-empty">
+              <ClipboardCheck size={30} />
 
-        {mobileMenuOpen && (
-          <nav className="admin-mobile-navigation">
-            <Link to="/petugas/dashboard">Dashboard</Link>
-            <a href="#daftar-tugas">Laporan Tugas</a>
-            <button type="button" onClick={handleLogout}>
-              Keluar
-            </button>
-          </nav>
-        )}
-
-        <div className="admin-content">
-          <section className="admin-welcome">
-            <div>
-              <span className="admin-eyebrow">
-                PANEL PETUGAS
-              </span>
-
-              <h1>Halo, {user?.name || 'Petugas'}! 👋</h1>
+              <strong>Tidak ada penugasan baru</strong>
 
               <p>
-                Periksa penugasan baru, tentukan apakah kamu
-                dapat menerima tugas, dan pantau progres pekerjaan.
+                Semua penugasan baru sudah direspons.
+                Penugasan berikutnya akan muncul di halaman ini.
               </p>
             </div>
+          ) : (
+            pendingReports.map(report => (
+              <article
+                className="admin-report-card"
+                key={report.id}
+              >
+                <div className="admin-report-icon">
+                  <FileText size={21} />
+                </div>
 
-            <button
-              type="button"
-              className="petugas-refresh-button"
-              onClick={() => void fetchDashboardData(currentPage, activeTab)}
-              disabled={isLoading}
-            >
-              <RefreshCw size={16} />
-              Muat Ulang
-            </button>
-          </section>
+                <div className="admin-report-info">
+                  <div className="admin-report-meta">
+                    <span>#{report.id}</span>
 
-          {errorMessage && (
-            <div
-              className="petugas-message petugas-error"
-              role="alert"
-            >
-              {errorMessage}
-            </div>
-          )}
+                    <span className="admin-status admin-status-new">
+                      Menunggu Respons
+                    </span>
+                  </div>
 
-          {successMessage && (
-            <div
-              className="petugas-message petugas-success"
-              role="status"
-            >
-              {successMessage}
-            </div>
-          )}
+                  <h3>{report.title}</h3>
 
-          <section className="admin-stats">
-            <StatCard
-              title="Total Laporan"
-              value={isLoading ? '—' : totalReports}
-              description="Semua laporan yang ditugaskan"
-              icon={<FileText size={21} />}
-              color="admin-stat-green"
-            />
+                  <div className="admin-report-details">
+                    <span>
+                      {report.category_name || 'Kategori'}
+                    </span>
 
-            <StatCard
-              title="Menunggu Penanganan"
-              value={isLoading ? '—' : waitingReports}
-              description="Belum mulai dikerjakan"
-              icon={<Clock3 size={21} />}
-              color="admin-stat-orange"
-            />
+                    <span>
+                      <MapPin size={13} />
+                      {report.location}
+                    </span>
 
-            <StatCard
-              title="Sedang Diproses"
-              value={isLoading ? '—' : processingReports}
-              description="Sedang ditangani"
-              icon={<TrendingUp size={21} />}
-              color="admin-stat-blue"
-            />
+                    <span>
+                      <CalendarDays size={13} />
+                      {formatDate(report.created_at)}
+                    </span>
+                  </div>
 
-            <StatCard
-              title="Selesai"
-              value={isLoading ? '—' : completedReports}
-              description="Tugas telah diselesaikan"
-              icon={<CheckCircle2 size={21} />}
-              color="admin-stat-purple"
-            />
-          </section>
-
-          <section
-            className="admin-panel admin-recent-panel"
-            id="daftar-tugas"
-          >
-            <div className="admin-panel-heading">
-              <div>
-                <h2>{selectedTab.label}</h2>
-                <p>{selectedTab.description}</p>
-              </div>
-
-              <span className="admin-view-all">
-                {isLoading
-                  ? 'Memuat...'
-                  : `${pagination.total} laporan`}
-              </span>
-            </div>
-
-            <div
-              className="petugas-assignment-tabs"
-              role="tablist"
-              aria-label="Filter penugasan"
-            >
-              {taskTabs.map((tab) => (
-                <button
-                  key={tab.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === tab.key}
-                  className={`petugas-assignment-tab ${
-                    activeTab === tab.key ? 'active' : ''
-                  }`}
-                  onClick={() => handleTabChange(tab.key)}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            <div
-              className="admin-report-list"
-              role="tabpanel"
-            >
-              {isLoading ? (
-                <p>Memuat daftar penugasan...</p>
-              ) : reports.length === 0 ? (
-                <div className="petugas-assignment-empty">
-                  <ClipboardCheck size={28} />
-                  <p>
-                    {activeTab === 'pending'
-                      ? 'Tidak ada penugasan baru yang menunggu konfirmasi.'
-                      : activeTab === 'active'
-                        ? 'Belum ada tugas aktif.'
-                        : activeTab === 'rejected'
-                          ? 'Tidak ada penugasan yang kamu tolak.'
-                          : 'Belum ada tugas yang selesai.'}
+                  <p className="petugas-description">
+                    {report.description}
                   </p>
-                </div>
-              ) : (
-                reports.map((report) => (
-                  <article
-                    className="admin-report-card"
-                    key={report.id}
-                  >
-                    <div className="admin-report-icon">
-                      <FileText size={21} />
-                    </div>
 
-                    <div className="admin-report-info">
-                      <div className="admin-report-meta">
-                        <span>#{report.id}</span>
-
-                        <span
-                          className={`admin-status ${getStatusClass(report.status)}`}
+                  <div className="petugas-assignment-actions">
+                    {!rejectionTargets[report.id] ? (
+                      <>
+                        <button
+                          type="button"
+                          className="petugas-action-button petugas-start"
+                          disabled={savingId === report.id}
+                          onClick={() =>
+                            void handleAcceptAssignment(report)
+                          }
                         >
-                          {getStatusLabel(report.status)}
-                        </span>
+                          <Check size={16} />
+                          Terima Penugasan
+                        </button>
 
-                        {report.assignment_status && (
-                          <span
-                            className={`petugas-assignment-badge ${
-                              report.assignment_status.toLowerCase()
-                            }`}
+                        <button
+                          type="button"
+                          className="petugas-action-button petugas-reject"
+                          disabled={savingId === report.id}
+                          onClick={() => {
+                            setRejectionTargets(previous => ({
+                              ...previous,
+                              [report.id]: true,
+                            }))
+
+                            setErrorMessage('')
+                          }}
+                        >
+                          <X size={16} />
+                          Tolak Penugasan
+                        </button>
+
+                        <Link
+                          to={`/petugas/laporan/${report.id}`}
+                          className="petugas-detail-link"
+                        >
+                          Lihat Detail
+                          <ArrowUpRight size={15} />
+                        </Link>
+                      </>
+                    ) : (
+                      <div className="petugas-rejection-panel">
+                        <label htmlFor={`reason-${report.id}`}>
+                          Alasan menolak penugasan
+                        </label>
+
+                        <textarea
+                          id={`reason-${report.id}`}
+                          value={rejectionReasons[report.id] || ''}
+                          maxLength={2000}
+                          rows={3}
+                          disabled={savingId === report.id}
+                          onChange={event =>
+                            setRejectionReasons(previous => ({
+                              ...previous,
+                              [report.id]: event.target.value,
+                            }))
+                          }
+                          placeholder="Contoh: Lokasi terlalu jauh, sedang menangani tugas lain, atau kendala lainnya..."
+                        />
+
+                        <small>
+                          {(rejectionReasons[report.id] || '').trim().length}
+                          /2000 karakter. Minimal 5 karakter.
+                        </small>
+
+                        <div className="petugas-rejection-actions">
+                          <button
+                            type="button"
+                            className="petugas-action-button petugas-reject"
+                            disabled={savingId === report.id}
+                            onClick={() =>
+                              void handleRejectAssignment(report)
+                            }
                           >
-                            {report.assignment_status === 'MENUNGGU'
-                              ? 'Menunggu Konfirmasi'
-                              : report.assignment_status === 'DITERIMA'
-                                ? 'Diterima'
-                                : 'Ditolak'}
-                          </span>
-                        )}
+                            {savingId === report.id
+                              ? 'Memproses...'
+                              : 'Konfirmasi Penolakan'}
+                          </button>
+
+                          <button
+                            type="button"
+                            className="petugas-action-button petugas-cancel"
+                            disabled={savingId === report.id}
+                            onClick={() =>
+                              setRejectionTargets(previous => ({
+                                ...previous,
+                                [report.id]: false,
+                              }))
+                            }
+                          >
+                            Batal
+                          </button>
+                        </div>
                       </div>
-
-                      <h3>{report.title}</h3>
-
-                      <div className="admin-report-details">
-                        <span>
-                          {report.category_name || 'Kategori'}
-                        </span>
-
-                        <span>
-                          <MapPin size={13} />
-                          {report.location}
-                        </span>
-
-                        <span>
-                          <CalendarDays size={13} />
-                          {formatDate(report.created_at)}
-                        </span>
-                      </div>
-
-                      <p className="petugas-description">
-                        {report.description}
-                      </p>
-
-                      {/* PENUGASAN MENUNGGU RESPONS */}
-                      {activeTab === 'pending' && (
-                        <div className="petugas-assignment-actions">
-                          {!rejectionTargets[report.id] ? (
-                            <>
-                              <button
-                                type="button"
-                                className="petugas-action-button petugas-start"
-                                disabled={savingId === report.id}
-                                onClick={() =>
-                                  void handleAcceptAssignment(report)
-                                }
-                              >
-                                <Check size={16} />
-                                Terima Penugasan
-                              </button>
-
-                              <button
-                                type="button"
-                                className="petugas-action-button petugas-reject"
-                                disabled={savingId === report.id}
-                                onClick={() => {
-                                  setRejectionTargets((previous) => ({
-                                    ...previous,
-                                    [report.id]: true,
-                                  }))
-
-                                  setErrorMessage('')
-                                }}
-                              >
-                                <X size={16} />
-                                Tolak Penugasan
-                              </button>
-                            </>
-                          ) : (
-                            <div className="petugas-rejection-panel">
-                              <label htmlFor={`reason-${report.id}`}>
-                                Alasan menolak penugasan
-                              </label>
-
-                              <textarea
-                                id={`reason-${report.id}`}
-                                value={rejectionReasons[report.id] || ''}
-                                maxLength={2000}
-                                rows={3}
-                                disabled={savingId === report.id}
-                                onChange={(event) =>
-                                  setRejectionReasons((previous) => ({
-                                    ...previous,
-                                    [report.id]: event.target.value,
-                                  }))
-                                }
-                                placeholder="Contoh: Lokasi terlalu jauh, sedang menangani tugas lain, atau kendala lainnya..."
-                              />
-
-                              <small>
-                                {(rejectionReasons[report.id] || '').trim().length}
-                                /2000 karakter. Minimal 5 karakter.
-                              </small>
-
-                              <div className="petugas-rejection-actions">
-                                <button
-                                  type="button"
-                                  className="petugas-action-button petugas-reject"
-                                  disabled={savingId === report.id}
-                                  onClick={() =>
-                                    void handleRejectAssignment(report)
-                                  }
-                                >
-                                  {savingId === report.id
-                                    ? 'Memproses...'
-                                    : 'Konfirmasi Penolakan'}
-                                </button>
-
-                                <button
-                                  type="button"
-                                  className="petugas-action-button petugas-cancel"
-                                  disabled={savingId === report.id}
-                                  onClick={() =>
-                                    setRejectionTargets((previous) => ({
-                                      ...previous,
-                                      [report.id]: false,
-                                    }))
-                                  }
-                                >
-                                  Batal
-                                </button>
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      {/* PENUGASAN SUDAH DITERIMA */}
-                      {activeTab === 'active' && (
-                        <div className="petugas-accepted-panel">
-                          <div>
-                            <UserCheck size={17} />
-                            <span>
-                              {report.status === 'DITANGANI'
-                                ? 'Kamu sedang menangani laporan ini.'
-                                : 'Penugasan sudah kamu terima.'}
-                            </span>
-                          </div>
-
-                          <Link
-                            to={`/petugas/laporan/${report.id}`}
-                            className="petugas-detail-link"
-                          >
-                            {report.status === 'DITANGANI'
-                              ? 'Lihat Detail & Selesaikan'
-                              : 'Lihat Detail & Mulai Pengerjaan'}
-                            <ArrowUpRight size={15} />
-                          </Link>
-                        </div>
-                      )}
-
-                      {/* PENUGASAN DITOLAK */}
-                      {activeTab === 'rejected' && (
-                        <div className="petugas-rejected-note">
-                          <strong>Alasan penolakanmu:</strong>
-                          <p>
-                            {report.assignment_response_note ||
-                              'Tidak ada catatan penolakan.'}
-                          </p>
-                          <small>
-                            Menunggu admin melakukan penugasan ulang.
-                          </small>
-                        </div>
-                      )}
-
-                      {/* TUGAS SELESAI */}
-                      {activeTab === 'completed' && (
-                        <div className="petugas-completed-panel">
-                          <span className="petugas-completed-label">
-                            <CheckCircle2 size={15} />
-                            Tugas selesai
-                          </span>
-
-                          <Link
-                            to={`/petugas/laporan/${report.id}`}
-                            className="petugas-detail-link"
-                          >
-                            Lihat Detail
-                            <ArrowUpRight size={15} />
-                          </Link>
-                        </div>
-                      )}
-
-                      {activeTab !== 'pending' &&
-                        activeTab !== 'active' &&
-                        activeTab !== 'rejected' &&
-                        activeTab !== 'completed' && (
-                          <Link
-                            to={`/petugas/laporan/${report.id}`}
-                            className="petugas-detail-link"
-                          >
-                            Lihat Detail
-                            <ArrowUpRight size={15} />
-                          </Link>
-                        )}
-                    </div>
-                  </article>
-                ))
-              )}
-            </div>
-
-            {!isLoading && pagination.totalPages > 0 && (
-              <div className="petugas-pagination">
-                <span className="petugas-pagination-info">
-                  Halaman {currentPage} dari {totalPages || 1}
-                  <span className="petugas-pagination-total">
-                    {' '}· {pagination.total} laporan
-                  </span>
-                </span>
-
-                <div className="petugas-pagination-controls">
-                  <button
-                    type="button"
-                    className="petugas-pagination-button"
-                    onClick={handlePreviousPage}
-                    disabled={!hasPreviousPage || isLoading}
-                    aria-label="Halaman sebelumnya"
-                  >
-                    <ChevronLeft size={17} />
-                    <span>Sebelumnya</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className="petugas-pagination-button"
-                    onClick={handleNextPage}
-                    disabled={!hasNextPage || isLoading}
-                    aria-label="Halaman berikutnya"
-                  >
-                    <span>Berikutnya</span>
-                    <ChevronRight size={17} />
-                  </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
-          </section>
-
-          <section className="admin-bottom-note">
-            <div className="admin-note-icon">
-              <CheckCircle2 size={21} />
-            </div>
-
-            <div>
-              <strong>Informasi penugasan</strong>
-
-              <p>
-                Petugas harus menerima penugasan sebelum dapat
-                memulai pengerjaan. Penugasan yang ditolak akan
-                dikirim kepada admin untuk ditugaskan ulang.
-              </p>
-            </div>
-          </section>
-
-          <footer className="admin-footer">
-            <Leaf size={16} />
-            <span>CivicMind — Smart Community Platform</span>
-          </footer>
+              </article>
+            ))
+          )}
         </div>
-      </main>
+
+        {!isLoading && pagination.totalPages > 1 && (
+          <div className="petugas-pagination">
+            <span className="petugas-pagination-info">
+              Halaman {currentPage} dari {pagination.totalPages}
+              <span className="petugas-pagination-total">
+                {' '}· {pagination.total} penugasan
+              </span>
+            </span>
+
+            <div className="petugas-pagination-controls">
+              <button
+                type="button"
+                className="petugas-pagination-button"
+                onClick={handlePreviousPage}
+                disabled={!hasPreviousPage}
+              >
+                <ChevronLeft size={17} />
+                <span>Sebelumnya</span>
+              </button>
+
+              <button
+                type="button"
+                className="petugas-pagination-button"
+                onClick={handleNextPage}
+                disabled={!hasNextPage}
+              >
+                <span>Berikutnya</span>
+                <ChevronRight size={17} />
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <section className="admin-bottom-note">
+        <div className="admin-note-icon">
+          <CheckCircle2 size={21} />
+        </div>
+
+        <div>
+          <strong>Informasi penugasan</strong>
+          <p>
+            Petugas harus menerima penugasan sebelum dapat
+            memulai pengerjaan. Penugasan yang ditolak akan
+            dikirim kepada admin untuk ditugaskan ulang.
+          </p>
+        </div>
+      </section>
 
       {dialog}
-    </div>
+    </PetugasLayout>
   )
 }
-
-export default DashboardPetugas

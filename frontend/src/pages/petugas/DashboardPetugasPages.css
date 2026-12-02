@@ -1,0 +1,90 @@
+
+.petugas-quick-links {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 22px;
+}
+
+.petugas-quick-links > a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid #dce9e1;
+  border-radius: 11px;
+  color: inherit;
+  background: #ffffff;
+  text-decoration: none;
+  transition: 0.2s;
+}
+
+.petugas-quick-links > a:hover {
+  border-color: #07834f;
+  background: #f7fcf8;
+  transform: translateY(-1px);
+}
+
+.petugas-quick-link-icon {
+  display: grid;
+  flex: 0 0 40px;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  color: #07834f;
+  background: #e8f7ed;
+}
+
+.petugas-quick-links > a > span:nth-child(2) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.petugas-quick-links strong {
+  color: #244b3c;
+  font-size: 12px;
+}
+
+.petugas-quick-links small {
+  color: #84938a;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.petugas-quick-links > a > svg:last-child {
+  flex: 0 0 auto;
+  color: #07834f;
+}
+
+.petugas-layout .petugas-assignment-actions {
+  align-items: flex-start;
+}
+
+.petugas-layout .petugas-rejection-panel {
+  box-sizing: border-box;
+}
+
+@media (max-width: 700px) {
+  .petugas-quick-links {
+    grid-template-columns: 1fr;
+    gap: 9px;
+  }
+
+  .petugas-quick-links > a {
+    padding: 13px;
+  }
+
+  .petugas-layout .petugas-assignment-actions {
+    flex-direction: column;
+  }
+
+  .petugas-layout .petugas-assignment-actions > button,
+  .petugas-layout .petugas-assignment-actions > a {
+    width: 100%;
+  }
+}

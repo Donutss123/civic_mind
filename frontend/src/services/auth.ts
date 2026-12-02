@@ -7,6 +7,10 @@ export interface AuthUser {
   email: string
   role: 'warga' | 'petugas' | 'admin'
   avatar_url?: string | null
+  phone_number?: string | null
+  address?: string | null
+  place_of_birth?: string | null
+  date_of_birth?: string | null
 }
 
 type User = AuthUser
@@ -16,7 +20,7 @@ interface LoginPayload {
   password: string
 }
 
-interface RegisterPayload {
+export interface RegisterPayload {
   name: string
   email: string
   phone_number: string
@@ -24,6 +28,7 @@ interface RegisterPayload {
   place_of_birth: string
   date_of_birth: string
   password: string
+  photo: File
 }
 
 interface LoginResponse {
@@ -41,21 +46,39 @@ export interface ChangePasswordPayload {
   new_password: string
 }
 
+// ==================== REGISTER ====================
+
 export async function registerUser(payload: RegisterPayload) {
+  const formData = new FormData()
+
+  formData.append('name', payload.name)
+  formData.append('email', payload.email)
+  formData.append('phone_number', payload.phone_number)
+  formData.append('address', payload.address)
+  formData.append('place_of_birth', payload.place_of_birth)
+  formData.append('date_of_birth', payload.date_of_birth)
+  formData.append('password', payload.password)
+  formData.append('photo', payload.photo)
+
   return apiRequest<User>('/auth/register', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: formData,
   })
 }
+
+// ==================== LOGIN ====================
 
 export async function loginUser(payload: LoginPayload) {
   return apiRequest<LoginResponse>('/auth/login', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+    },
     body: JSON.stringify(payload),
   })
 }
+
+// ==================== SIMPAN SESSION ====================
 
 export function saveSession(token: string, user: User) {
   localStorage.setItem('civicmind_token', token)
@@ -79,13 +102,17 @@ export function getStoredUser(): User | null {
   }
 }
 
+// ==================== AMBIL USER LOGIN ====================
+
 export async function getCurrentUser(): Promise<User | null> {
   const token = getToken()
 
   if (!token) return null
 
   const response = await apiRequest<User>('/auth/me', {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
   })
 
   if (!response.success || !response.data) {
@@ -93,8 +120,11 @@ export async function getCurrentUser(): Promise<User | null> {
   }
 
   saveSession(token, response.data)
+
   return response.data
 }
+
+// ==================== UPDATE PROFIL ====================
 
 export async function updateMyProfile(
   payload: UpdateProfilePayload,
@@ -102,7 +132,9 @@ export async function updateMyProfile(
   const token = getToken()
 
   if (!token) {
-    throw new Error('Sesi login tidak ditemukan. Silakan login kembali.')
+    throw new Error(
+      'Sesi login tidak ditemukan. Silakan login kembali.',
+    )
   }
 
   const response = await apiRequest<User>('/users/me', {
@@ -118,11 +150,20 @@ export async function updateMyProfile(
   })
 
   if (!response.success || !response.data) {
-    throw new Error(response.message || 'Gagal memperbarui profil.')
+    throw new Error(
+      response.message || 'Gagal memperbarui profil.',
+    )
   }
 
-  saveSession(token, response.data)
-  return response.data
+  const previousUser = getStoredUser()
+
+  const updatedUser = previousUser
+    ? { ...previousUser, ...response.data }
+    : response.data
+
+  saveSession(token, updatedUser)
+
+  return updatedUser
 }
 
 // ==================== UPLOAD FOTO PROFIL ====================
@@ -131,7 +172,9 @@ export async function uploadMyAvatar(file: File): Promise<User> {
   const token = getToken()
 
   if (!token) {
-    throw new Error('Sesi login tidak ditemukan. Silakan login kembali.')
+    throw new Error(
+      'Sesi login tidak ditemukan. Silakan login kembali.',
+    )
   }
 
   const formData = new FormData()
@@ -146,11 +189,20 @@ export async function uploadMyAvatar(file: File): Promise<User> {
   })
 
   if (!response.success || !response.data) {
-    throw new Error(response.message || 'Gagal memperbarui foto profil.')
+    throw new Error(
+      response.message || 'Gagal memperbarui foto profil.',
+    )
   }
 
-  saveSession(token, response.data)
-  return response.data
+  const previousUser = getStoredUser()
+
+  const updatedUser = previousUser
+    ? { ...previousUser, ...response.data }
+    : response.data
+
+  saveSession(token, updatedUser)
+
+  return updatedUser
 }
 
 // ==================== UBAH PASSWORD ====================
@@ -161,7 +213,9 @@ export async function changeMyPassword(
   const token = getToken()
 
   if (!token) {
-    throw new Error('Sesi login tidak ditemukan. Silakan login kembali.')
+    throw new Error(
+      'Sesi login tidak ditemukan. Silakan login kembali.',
+    )
   }
 
   const response = await apiRequest<{ changed: boolean }>(
@@ -177,9 +231,13 @@ export async function changeMyPassword(
   )
 
   if (!response.success) {
-    throw new Error(response.message || 'Gagal mengubah password.')
+    throw new Error(
+      response.message || 'Gagal mengubah password.',
+    )
   }
 }
+
+// ==================== LOGOUT ====================
 
 export function logoutUser() {
   localStorage.removeItem('civicmind_token')

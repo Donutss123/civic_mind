@@ -1,6 +1,14 @@
 
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react'
+
 import { Link, useNavigate } from 'react-router-dom'
+
 import {
   getCurrentUser,
   clearSession,
@@ -9,6 +17,7 @@ import {
   changeMyPassword,
   type AuthUser,
 } from '../../services/auth'
+
 import {
   ArrowLeft,
   Leaf,
@@ -25,15 +34,29 @@ import {
   Camera,
   KeyRound,
   LockKeyhole,
+  Phone,
+  Home,
+  MapPin,
+  CalendarDays,
 } from 'lucide-react'
 
 import './ProfilWarga.css'
+
+function formatProfileDate(value?: string | null) {
+  if (!value) return 'Belum diisi'
+
+  const dateOnly = value.slice(0, 10)
+  const [year, month, day] = dateOnly.split('-')
+
+  return `${day}/${month}/${year}`
+}
 
 function ProfilWarga() {
   const navigate = useNavigate()
   const avatarInputRef = useRef<HTMLInputElement>(null)
 
   const [user, setUser] = useState<AuthUser | null>(null)
+
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false)
@@ -41,6 +64,7 @@ function ProfilWarga() {
 
   const [errorMessage, setErrorMessage] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
+
   const [isEditing, setIsEditing] = useState(false)
 
   const [form, setForm] = useState({
@@ -53,6 +77,8 @@ function ProfilWarga() {
     newPassword: '',
     confirmPassword: '',
   })
+
+  // ==================== AMBIL DATA PENGGUNA ====================
 
   useEffect(() => {
     let isMounted = true
@@ -98,7 +124,9 @@ function ProfilWarga() {
           navigate('/login', { replace: true })
         }
       } finally {
-        if (isMounted) setIsLoading(false)
+        if (isMounted) {
+          setIsLoading(false)
+        }
       }
     }
 
@@ -109,10 +137,14 @@ function ProfilWarga() {
     }
   }, [navigate])
 
+  // ==================== LOGOUT ====================
+
   const handleLogout = () => {
     clearSession()
     navigate('/login', { replace: true })
   }
+
+  // ==================== EDIT PROFIL ====================
 
   const handleEdit = () => {
     if (!user) return
@@ -145,6 +177,7 @@ function ProfilWarga() {
 
     const name = form.name.trim()
     const email = form.email.trim().toLowerCase()
+
     const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
     if (name.length < 2) {
@@ -175,7 +208,12 @@ function ProfilWarga() {
         email,
       })
 
-      setUser(updatedUser)
+      // Gabungkan data agar informasi profil lainnya tidak hilang.
+      setUser(previous =>
+        previous
+          ? { ...previous, ...updatedUser }
+          : updatedUser
+      )
 
       setForm({
         name: updatedUser.name,
@@ -201,6 +239,8 @@ function ProfilWarga() {
     event: ChangeEvent<HTMLInputElement>,
   ) => {
     const file = event.target.files?.[0]
+
+    // Reset input agar file yang sama bisa dipilih kembali.
     event.target.value = ''
 
     if (!file) return
@@ -223,7 +263,12 @@ function ProfilWarga() {
     try {
       const updatedUser = await uploadMyAvatar(file)
 
-      setUser(updatedUser)
+      // Pertahankan data profil saat avatar diganti.
+      setUser(previous =>
+        previous
+          ? { ...previous, ...updatedUser }
+          : updatedUser
+      )
 
       setSuccessMessage('Foto profil berhasil diperbarui.')
     } catch (error) {
@@ -257,13 +302,21 @@ function ProfilWarga() {
       return
     }
 
-    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+    if (
+      passwordForm.newPassword !==
+      passwordForm.confirmPassword
+    ) {
       setErrorMessage('Konfirmasi password baru tidak sama.')
       return
     }
 
-    if (passwordForm.currentPassword === passwordForm.newPassword) {
-      setErrorMessage('Password baru harus berbeda dari password lama.')
+    if (
+      passwordForm.currentPassword ===
+      passwordForm.newPassword
+    ) {
+      setErrorMessage(
+        'Password baru harus berbeda dari password lama.',
+      )
       return
     }
 
@@ -293,6 +346,8 @@ function ProfilWarga() {
     }
   }
 
+  // ==================== INISIAL PENGGUNA ====================
+
   const initials = user?.name
     ?.split(' ')
     .filter(Boolean)
@@ -300,17 +355,25 @@ function ProfilWarga() {
     .map(part => part[0].toUpperCase())
     .join('')
 
+  // ==================== TAMPILAN ====================
+
   return (
     <div className="profile-page">
+      {/* SIDEBAR */}
       <aside className="profile-sidebar">
-        <Link to="/warga/dashboard" className="profile-brand">
+        <Link
+          to="/warga/dashboard"
+          className="profile-brand"
+        >
           <span className="profile-brand-icon">
             <Leaf size={22} />
           </span>
           CivicMind
         </Link>
 
-        <p className="profile-menu-label">MENU UTAMA</p>
+        <p className="profile-menu-label">
+          MENU UTAMA
+        </p>
 
         <nav className="profile-navigation">
           <Link to="/warga/dashboard">
@@ -328,7 +391,10 @@ function ProfilWarga() {
             Riwayat Laporan
           </Link>
 
-          <Link to="/warga/profil" className="active">
+          <Link
+            to="/warga/profil"
+            className="active"
+          >
             <UserRound size={19} />
             Profil Saya
           </Link>
@@ -344,9 +410,13 @@ function ProfilWarga() {
         </button>
       </aside>
 
+      {/* KONTEN UTAMA */}
       <main className="profile-main">
         <header className="profile-topbar">
-          <Link to="/warga/dashboard" className="profile-back">
+          <Link
+            to="/warga/dashboard"
+            className="profile-back"
+          >
             <ArrowLeft size={17} />
             Kembali ke Dashboard
           </Link>
@@ -356,22 +426,30 @@ function ProfilWarga() {
           <div className="profile-heading">
             <span>AKUN SAYA</span>
             <h1>Profil Pengguna</h1>
-            <p>Lihat dan kelola informasi akun CivicMind.</p>
+            <p>
+              Lihat dan kelola informasi akun CivicMind.
+            </p>
           </div>
 
           {errorMessage && (
-            <div className="profile-error" role="alert">
+            <div
+              className="profile-error"
+              role="alert"
+            >
               {errorMessage}
             </div>
           )}
 
           {successMessage && (
-            <div className="profile-success" role="status">
+            <div
+              className="profile-success"
+              role="status"
+            >
               {successMessage}
             </div>
           )}
 
-          {/* ================= PROFIL ================= */}
+          {/* ================= INFORMASI PROFIL ================= */}
 
           <section className="profile-card">
             <div className="profile-card-heading">
@@ -385,12 +463,13 @@ function ProfilWarga() {
               </p>
             ) : user ? (
               <>
+                {/* FOTO DAN IDENTITAS PENGGUNA */}
                 <div className="profile-identity">
                   <div className="profile-avatar">
                     {user.avatar_url ? (
                       <img
                         src={user.avatar_url}
-                        alt="Foto profil pengguna"
+                        alt={`Foto profil ${user.name}`}
                       />
                     ) : (
                       initials || '?'
@@ -399,15 +478,19 @@ function ProfilWarga() {
 
                   <div className="profile-identity-info">
                     <h3>{user.name}</h3>
+
                     <span>Warga CivicMind</span>
 
                     <button
                       type="button"
                       className="profile-avatar-button"
-                      onClick={() => avatarInputRef.current?.click()}
+                      onClick={() =>
+                        avatarInputRef.current?.click()
+                      }
                       disabled={isUploadingAvatar}
                     >
                       <Camera size={15} />
+
                       {isUploadingAvatar
                         ? 'Mengunggah foto...'
                         : user.avatar_url
@@ -423,12 +506,15 @@ function ProfilWarga() {
                       hidden
                     />
 
-                    <small>JPG atau PNG, maksimal 5 MB.</small>
+                    <small>
+                      JPG atau PNG, maksimal 5 MB.
+                    </small>
                   </div>
                 </div>
 
                 <div className="profile-divider" />
 
+                {/* FORM EDIT PROFIL */}
                 {isEditing ? (
                   <div className="profile-edit-form">
                     <div className="profile-form-field">
@@ -480,7 +566,10 @@ function ProfilWarga() {
                         disabled={isSaving}
                       >
                         <Save size={16} />
-                        {isSaving ? 'Menyimpan...' : 'Simpan'}
+
+                        {isSaving
+                          ? 'Menyimpan...'
+                          : 'Simpan'}
                       </button>
 
                       <button
@@ -496,9 +585,13 @@ function ProfilWarga() {
                   </div>
                 ) : (
                   <>
+                    {/* DETAIL LENGKAP AKUN */}
                     <div className="profile-detail">
                       <span>Nama Lengkap</span>
-                      <strong>{user.name}</strong>
+                      <strong>
+                        <UserRound size={16} />
+                        {user.name}
+                      </strong>
                     </div>
 
                     <div className="profile-detail">
@@ -510,8 +603,43 @@ function ProfilWarga() {
                     </div>
 
                     <div className="profile-detail">
+                      <span>Nomor Handphone</span>
+                      <strong>
+                        <Phone size={16} />
+                        {user.phone_number || 'Belum diisi'}
+                      </strong>
+                    </div>
+
+                    <div className="profile-detail">
+                      <span>Alamat Lengkap</span>
+                      <strong>
+                        <Home size={16} />
+                        {user.address || 'Belum diisi'}
+                      </strong>
+                    </div>
+
+                    <div className="profile-detail">
+                      <span>Tempat Lahir</span>
+                      <strong>
+                        <MapPin size={16} />
+                        {user.place_of_birth || 'Belum diisi'}
+                      </strong>
+                    </div>
+
+                    <div className="profile-detail">
+                      <span>Tanggal Lahir</span>
+                      <strong>
+                        <CalendarDays size={16} />
+                        {formatProfileDate(user.date_of_birth)}
+                      </strong>
+                    </div>
+
+                    <div className="profile-detail">
                       <span>Jenis Akun</span>
-                      <strong>Warga</strong>
+                      <strong>
+                        <ShieldCheck size={16} />
+                        Warga
+                      </strong>
                     </div>
 
                     <button
@@ -527,7 +655,8 @@ function ProfilWarga() {
 
                 <div className="profile-info-note">
                   <ShieldCheck size={17} />
-                  Data profil ditampilkan berdasarkan akun yang sedang login.
+                  Data profil ditampilkan berdasarkan akun
+                  yang sedang login.
                 </div>
               </>
             ) : (
@@ -537,14 +666,17 @@ function ProfilWarga() {
             )}
           </section>
 
-          {/* ================= PASSWORD ================= */}
+          {/* ================= KEAMANAN AKUN ================= */}
 
           <section className="profile-card profile-password-card">
             <div className="profile-card-heading">
               <div>
                 <h2>Keamanan Akun</h2>
-                <p>Ubah password untuk menjaga keamanan akun.</p>
+                <p>
+                  Ubah password untuk menjaga keamanan akun.
+                </p>
               </div>
+
               <LockKeyhole size={21} />
             </div>
 
@@ -626,6 +758,7 @@ function ProfilWarga() {
                   disabled={isChangingPassword}
                 >
                   <KeyRound size={16} />
+
                   {isChangingPassword
                     ? 'Memperbarui...'
                     : 'Ubah Password'}
@@ -634,7 +767,8 @@ function ProfilWarga() {
 
               <div className="profile-info-note">
                 <ShieldCheck size={17} />
-                Password lama harus benar sebelum password baru disimpan.
+                Password lama harus benar sebelum
+                password baru disimpan.
               </div>
             </form>
           </section>

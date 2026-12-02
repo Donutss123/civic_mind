@@ -9,7 +9,8 @@ import {
 } from "../controllers/users.controller";
 
 import {
-  getAdminUserDirectory
+  getAdminUserDirectory,
+  createPetugas
 } from "../controllers/adminUsers.controller";
 
 import {
@@ -17,9 +18,15 @@ import {
   authorizeRole
 } from "../middleware/auth.middleware";
 
-import { uploadPhoto } from "../middleware/upload.middleware";
+import {
+  uploadPhoto
+} from "../middleware/upload.middleware";
 
 const router = Router();
+
+// =====================================================
+// DIREKTORI PENGGUNA ADMIN
+// =====================================================
 
 router.get(
   "/directory",
@@ -28,6 +35,10 @@ router.get(
   getAdminUserDirectory
 );
 
+// =====================================================
+// DAFTAR PETUGAS UNTUK PENUGASAN
+// =====================================================
+
 router.get(
   "/petugas",
   authenticateToken,
@@ -35,20 +46,45 @@ router.get(
   getPetugas
 );
 
+// =====================================================
+// ADMIN MENAMBAH AKUN PETUGAS
+// Foto profil wajib diunggah.
+// =====================================================
+
+router.post(
+  "/petugas",
+  authenticateToken,
+  authorizeRole("admin"),
+  uploadPhoto,
+  createPetugas
+);
+
+// =====================================================
+// EDIT PROFIL WARGA DAN PETUGAS
+// =====================================================
+
 router.patch(
   "/me",
   authenticateToken,
-  authorizeRole("warga"),
+  authorizeRole("warga", "petugas"),
   updateMyProfile
 );
+
+// =====================================================
+// UPLOAD FOTO PROFIL WARGA DAN PETUGAS
+// =====================================================
 
 router.post(
   "/me/avatar",
   authenticateToken,
-  authorizeRole("warga"),
+  authorizeRole("warga", "petugas"),
   uploadPhoto,
   uploadMyAvatar
 );
+
+// =====================================================
+// UBAH PASSWORD KHUSUS WARGA
+// =====================================================
 
 router.patch(
   "/me/password",

@@ -1,5 +1,10 @@
 
-import { useState, type ChangeEvent, type FormEvent } from 'react'
+import {
+  useEffect,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react'
 import { loginUser, registerUser, saveSession } from '../../services/auth'
 import { Link, useNavigate } from 'react-router-dom'
 import {
@@ -15,6 +20,7 @@ import {
   MapPin,
   CalendarDays,
   Home,
+  Camera,
   CheckCircle2,
   X,
 } from 'lucide-react'
@@ -23,13 +29,6 @@ import './AuthConfirmation.css'
 
 interface AuthPageProps {
   mode: 'login' | 'register'
-}
-
-function formatBirthDate(value: string) {
-  if (!value) return '-'
-
-  const [year, month, day] = value.split('-')
-  return `${day}/${month}/${year}`
 }
 
 function getLocalDateString() {
@@ -41,12 +40,23 @@ function getLocalDateString() {
   return `${year}-${month}-${day}`
 }
 
+function formatBirthDate(value: string) {
+  if (!value) return '-'
+
+  const [year, month, day] = value.split('-')
+  return `${day}/${month}/${year}`
+}
+
 function AuthPage({ mode }: AuthPageProps) {
   const isRegister = mode === 'register'
   const navigate = useNavigate()
 
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmation, setShowConfirmation] = useState(false)
+  const [showSuccess, setShowSuccess] = useState(false)
+
+  const [selectedPhoto, setSelectedPhoto] = useState<File | null>(null)
+  const [photoPreview, setPhotoPreview] = useState('')
 
   const [form, setForm] = useState({
     name: '',
@@ -64,6 +74,14 @@ function AuthPage({ mode }: AuthPageProps) {
     useState<'error' | 'success' | ''>('')
   const [isLoading, setIsLoading] = useState(false)
 
+  useEffect(() => {
+    if (!photoPreview) return
+
+    return () => {
+      URL.revokeObjectURL(photoPreview)
+    }
+  }, [photoPreview])
+
   const handleChange = (
     event: ChangeEvent<HTMLInputElement>,
   ) => {
@@ -78,6 +96,77 @@ function AuthPage({ mode }: AuthPageProps) {
     setMessageType('')
   }
 
+  const handlePhotoChange = (
+    event: ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = event.target.files?.[0]
+
+    if (!file) return
+
+    if (!['image/jpeg', 'image/png'].includes(file.type)) {
+      setMessage('Foto profil harus berformat JPG atau PNG.')
+      setMessageType('error')
+      event.target.value = ''
+      return
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setMessage('Ukuran foto profil maksimal 5 MB.')
+      setMessageType('error')
+      event.target.value = ''
+      return
+    }
+
+    setSelectedPhoto(file)
+    setPhotoPreview(URL.createObjectURL(file))
+    setMessage('')
+    setMessageType('')
+  }
+
+  const validateRegistration = () => {
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+    if (form.name.trim().length < 2) {
+      throw new Error('Nama lengkap minimal 2 karakter.')
+    }
+
+    if (!emailPattern.test(form.email.trim())) {
+      throw new Error('Format email belum benar.')
+    }
+
+    if (form.phone_number.trim().length < 8) {
+      throw new Error('Nomor handphone minimal 8 karakter.')
+    }
+
+    if (form.address.trim().length < 5) {
+      throw new Error('Alamat lengkap wajib diisi.')
+    }
+
+    if (form.place_of_birth.trim().length < 2) {
+      throw new Error('Tempat lahir wajib diisi.')
+    }
+
+    if (!form.date_of_birth) {
+      throw new Error('Tanggal lahir wajib diisi.')
+    }
+
+    if (form.date_of_birth > getLocalDateString()) {
+      throw new Error('Tanggal lahir tidak boleh di masa depan.')
+    }
+
+    if (form.password.length < 8) {
+      throw new Error('Password minimal harus 8 karakter.')
+    }
+
+    if (form.password !== form.confirmPassword) {
+      throw new Error('Konfirmasi password tidak cocok.')
+    }
+
+    if (!selectedPhoto) {
+      throw new Error('Foto profil wajib dipilih.')
+    }
+  }
+
   const handleSubmit = async (
     event: FormEvent<HTMLFormElement>,
   ) => {
@@ -86,54 +175,28 @@ function AuthPage({ mode }: AuthPageProps) {
     setMessage('')
     setMessageType('')
 
-    try {
-      const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-
-      if (!emailPattern.test(form.email.trim())) {
-        throw new Error('Format email belum benar.')
+    if (isRegister) {
+      try {
+        validateRegistration()
+        setShowConfirmation(true)
+      } catch (error) {
+        setMessage(
+          error instanceof Error
+            ? error.message
+            : 'Periksa kembali data pendaftaran.'
+        )
+        setMessageType('error')
       }
 
+      return
+    }
+
+    setIsLoading(true)
+
+    try {
       if (form.password.length < 8) {
         throw new Error('Password minimal harus 8 karakter.')
       }
-
-      if (isRegister) {
-        if (form.name.trim().length < 2) {
-          throw new Error('Nama lengkap minimal 2 karakter.')
-        }
-
-        if (form.phone_number.trim().length < 8) {
-          throw new Error('Nomor handphone minimal 8 karakter.')
-        }
-
-        if (form.address.trim().length < 5) {
-          throw new Error('Alamat lengkap wajib diisi.')
-        }
-
-        if (form.place_of_birth.trim().length < 2) {
-          throw new Error('Tempat lahir wajib diisi.')
-        }
-
-        if (!form.date_of_birth) {
-          throw new Error('Tanggal lahir wajib diisi.')
-        }
-
-        const today = getLocalDateString()
-
-        if (form.date_of_birth > today) {
-          throw new Error('Tanggal lahir tidak boleh di masa depan.')
-        }
-
-        if (form.password !== form.confirmPassword) {
-          throw new Error('Konfirmasi password tidak cocok.')
-        }
-
-        // Data diperiksa terlebih dahulu sebelum dikirim ke backend.
-        setShowConfirmation(true)
-        return
-      }
-
-      setIsLoading(true)
 
       const result = await loginUser({
         email: form.email.trim(),
@@ -174,6 +237,12 @@ function AuthPage({ mode }: AuthPageProps) {
   }
 
   const confirmRegistration = async () => {
+    if (!selectedPhoto) {
+      setMessage('Foto profil wajib dipilih.')
+      setMessageType('error')
+      return
+    }
+
     setIsLoading(true)
     setMessage('')
     setMessageType('')
@@ -187,19 +256,15 @@ function AuthPage({ mode }: AuthPageProps) {
         place_of_birth: form.place_of_birth.trim(),
         date_of_birth: form.date_of_birth,
         password: form.password,
+        photo: selectedPhoto,
       })
 
       if (!result.success) {
         throw new Error(result.message || 'Registrasi gagal.')
       }
 
-      // Setelah server berhasil menyimpan akun, kembali ke beranda.
-      navigate('/', {
-        replace: true,
-        state: {
-          registrationSuccess: true,
-        },
-      })
+      setShowConfirmation(false)
+      setShowSuccess(true)
     } catch (error) {
       setMessage(
         error instanceof Error
@@ -210,6 +275,15 @@ function AuthPage({ mode }: AuthPageProps) {
     } finally {
       setIsLoading(false)
     }
+  }
+
+  const returnToHome = () => {
+    navigate('/', {
+      replace: true,
+      state: {
+        registrationSuccess: true,
+      },
+    })
   }
 
   return (
@@ -281,7 +355,7 @@ function AuthPage({ mode }: AuthPageProps) {
 
             <p>
               {isRegister
-                ? 'Lengkapi data diri untuk membuat akun CivicMind.'
+                ? 'Lengkapi data diri dan foto profil untuk membuat akun.'
                 : 'Masuk untuk melihat laporan dan aktivitas lingkunganmu.'}
             </p>
           </div>
@@ -333,7 +407,7 @@ function AuthPage({ mode }: AuthPageProps) {
                       id="address"
                       name="address"
                       type="text"
-                      placeholder="Jalan, RT/RW, kelurahan/desa, kecamatan"
+                      placeholder="Jalan, RT/RW, desa, kecamatan"
                       value={form.address}
                       onChange={handleChange}
                       autoComplete="street-address"
@@ -372,10 +446,51 @@ function AuthPage({ mode }: AuthPageProps) {
                       type="date"
                       value={form.date_of_birth}
                       onChange={handleChange}
-                      max={new Date().toISOString().slice(0, 10)}
+                      max={getLocalDateString()}
                       required
                     />
                   </div>
+                </div>
+
+                <div className="auth-field">
+                  <label htmlFor="register-photo">
+                    Foto profil <span className="auth-required">*</span>
+                  </label>
+
+                  <label
+                    className="auth-photo-picker"
+                    htmlFor="register-photo"
+                  >
+                    {photoPreview ? (
+                      <img
+                        src={photoPreview}
+                        alt="Preview foto profil"
+                        className="auth-photo-preview"
+                      />
+                    ) : (
+                      <span className="auth-photo-placeholder">
+                        <Camera size={25} />
+                        <strong>Pilih foto profil</strong>
+                        <small>JPG atau PNG, maksimal 5 MB</small>
+                      </span>
+                    )}
+                  </label>
+
+                  <input
+                    id="register-photo"
+                    type="file"
+                    accept="image/jpeg,image/png"
+                    onChange={handlePhotoChange}
+                    hidden
+                    required={!selectedPhoto}
+                  />
+
+                  {selectedPhoto && (
+                    <span className="auth-photo-selected">
+                      <CheckCircle2 size={14} />
+                      {selectedPhoto.name}
+                    </span>
+                  )}
                 </div>
               </>
             )}
@@ -417,7 +532,7 @@ function AuthPage({ mode }: AuthPageProps) {
                 <button
                   type="button"
                   className="auth-password-toggle"
-                  onClick={() => setShowPassword((previous) => !previous)}
+                  onClick={() => setShowPassword(previous => !previous)}
                   aria-label={
                     showPassword
                       ? 'Sembunyikan password'
@@ -498,14 +613,7 @@ function AuthPage({ mode }: AuthPageProps) {
       </section>
 
       {isRegister && showConfirmation && (
-        <div
-          className="auth-confirm-overlay"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !isLoading) {
-              setShowConfirmation(false)
-            }
-          }}
-        >
+        <div className="auth-confirm-overlay">
           <section
             className="auth-confirm-modal"
             role="dialog"
@@ -532,9 +640,19 @@ function AuthPage({ mode }: AuthPageProps) {
               </h2>
 
               <p>
-                Periksa kembali informasi berikut sebelum akun
-                CivicMind dibuat.
+                Periksa kembali seluruh informasi sebelum akun
+                CivicMind didaftarkan.
               </p>
+            </div>
+
+            <div className="auth-confirm-photo-wrap">
+              {photoPreview && (
+                <img
+                  src={photoPreview}
+                  alt="Foto profil yang dipilih"
+                  className="auth-confirm-photo"
+                />
+              )}
             </div>
 
             <div className="auth-confirm-details">
@@ -542,30 +660,29 @@ function AuthPage({ mode }: AuthPageProps) {
                 <span>Nama lengkap</span>
                 <strong>{form.name || '-'}</strong>
               </div>
-
               <div>
                 <span>Nomor handphone</span>
                 <strong>{form.phone_number || '-'}</strong>
               </div>
-
               <div>
                 <span>Alamat lengkap</span>
                 <strong>{form.address || '-'}</strong>
               </div>
-
               <div>
                 <span>Tempat lahir</span>
                 <strong>{form.place_of_birth || '-'}</strong>
               </div>
-
               <div>
                 <span>Tanggal lahir</span>
                 <strong>{formatBirthDate(form.date_of_birth)}</strong>
               </div>
-
               <div>
                 <span>Alamat email</span>
                 <strong>{form.email || '-'}</strong>
+              </div>
+              <div>
+                <span>Password</span>
+                <strong>••••••••</strong>
               </div>
             </div>
 
@@ -602,6 +719,43 @@ function AuthPage({ mode }: AuthPageProps) {
                   : 'Ya, data sudah benar'}
               </button>
             </div>
+          </section>
+        </div>
+      )}
+
+      {isRegister && showSuccess && (
+        <div className="auth-confirm-overlay">
+          <section
+            className="auth-success-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="auth-success-title"
+          >
+            <div className="auth-success-icon">
+              <CheckCircle2 size={42} />
+            </div>
+
+            <span className="auth-success-eyebrow">
+              SELAMAT DATANG DI CIVICMIND
+            </span>
+
+            <h2 id="auth-success-title">
+              Akun berhasil didaftarkan!
+            </h2>
+
+            <p>
+              Data dan foto profil kamu berhasil disimpan.
+              Sekarang kamu sudah menjadi bagian dari komunitas
+              CivicMind.
+            </p>
+
+            <button
+              type="button"
+              className="auth-success-button"
+              onClick={returnToHome}
+            >
+              Kembali ke Beranda
+            </button>
           </section>
         </div>
       )}
