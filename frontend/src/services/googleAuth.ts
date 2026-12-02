@@ -32,6 +32,20 @@ export async function startGoogleLogin(): Promise<void> {
   }
 }
 
+export async function completeGoogleLoginFromUrl(url: string): Promise<AuthUser> {
+  const callbackUrl = new URL(url);
+  const code = callbackUrl.searchParams.get("code");
+
+  if (!code) {
+    throw new Error("Kode autentikasi Google tidak ditemukan pada callback.");
+  }
+
+  const { error } = await supabase.auth.exchangeCodeForSession(code);
+  if (error) throw new Error(error.message);
+
+  return completeGoogleLogin();
+}
+
 export async function completeGoogleLogin(): Promise<AuthUser> {
   const {
     data: { session },
