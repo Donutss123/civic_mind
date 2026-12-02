@@ -10,18 +10,20 @@ interface GoogleLoginResponse {
   user: AuthUser;
 }
 
+// Gunakan domain utama agar callback tidak jatuh ke Site URL
+// ketika login dimulai dari deployment preview Vercel.
+const GOOGLE_AUTH_REDIRECT_URL =
+  "https://civic-mind-pink.vercel.app/auth/callback";
+
 // =====================================================
 // MULAI LOGIN GOOGLE
 // =====================================================
 
 export async function startGoogleLogin(): Promise<void> {
-  const redirectTo =
-    `${window.location.origin}/auth/callback`;
-
   const { error } = await supabase.auth.signInWithOAuth({
     provider: "google",
     options: {
-      redirectTo,
+      redirectTo: GOOGLE_AUTH_REDIRECT_URL,
       queryParams: {
         prompt: "select_account"
       }
@@ -37,8 +39,19 @@ export async function startGoogleLogin(): Promise<void> {
 // SELESAIKAN LOGIN GOOGLE
 // =====================================================
 
-export async function completeGoogleLogin(): Promise<AuthUser> {
-  // Ambil session hasil autentikasi Google.
+export async function completeGoogleLogin(
+  authorizationCode?: string
+): Promise<AuthUser> {
+  // PKCE: tukarkan authorization code menjadi session secara eksplisit.
+  if (authorizationCode) {
+    const { error: exchangeError } =
+      await supabase.auth.exchangeCodeForSession(authorizationCode);
+
+    if (exchangeError) {
+      throw new Error(exchangeError.message);
+    }
+  }
+
   const {
     data: { session },
     error: sessionError
@@ -54,8 +67,7 @@ export async function completeGoogleLogin(): Promise<AuthUser> {
     );
   }
 
-  // Kirim access token ke backend CivicMind.
-  // Backend akan memverifikasi token langsung ke Supabase.
+  // Kirim access token Supabase ke backend CivicMind untuk diverifikasi.
   const response = await apiRequest<GoogleLoginResponse>(
     "/auth/google",
     {
@@ -77,10 +89,7 @@ export async function completeGoogleLogin(): Promise<AuthUser> {
   }
 
   // Simpan JWT CivicMind, bukan access token Supabase.
-  saveSession(
-    response.data.token,
-    response.data.user
-  );
+  saveSession(response.data.token, response.data.user);
 
   return response.data.user;
 }
