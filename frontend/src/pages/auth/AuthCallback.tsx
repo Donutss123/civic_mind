@@ -7,13 +7,10 @@ function getDashboardPath(role: string): string {
   switch (role) {
     case "admin":
       return "/admin/dashboard";
-
     case "petugas":
       return "/petugas/dashboard";
-
     case "warga":
       return "/warga/dashboard";
-
     default:
       return "/";
   }
@@ -21,7 +18,6 @@ function getDashboardPath(role: string): string {
 
 function AuthCallback() {
   const navigate = useNavigate();
-
   const [errorMessage, setErrorMessage] = useState("");
 
   useEffect(() => {
@@ -29,15 +25,27 @@ function AuthCallback() {
 
     const finishLogin = async () => {
       try {
-        const user = await completeGoogleLogin();
+        const params = new URLSearchParams(window.location.search);
+        const oauthError = params.get("error_description") || params.get("error");
+
+        if (oauthError) {
+          throw new Error(decodeURIComponent(oauthError.replace(/\+/g, " ")));
+        }
+
+        const code = params.get("code");
+        if (!code) {
+          throw new Error(
+            "Kode autentikasi Google tidak ditemukan. Silakan coba login kembali."
+          );
+        }
+
+        const user = await completeGoogleLogin(code);
 
         if (!isMounted) return;
 
-        navigate(
-          getDashboardPath(user.role),
-          { replace: true }
-        );
-
+        // Bersihkan code dari address bar setelah berhasil diproses.
+        window.history.replaceState({}, document.title, "/auth/callback");
+        navigate(getDashboardPath(user.role), { replace: true });
       } catch (error) {
         console.error("GOOGLE CALLBACK ERROR:", error);
 
@@ -51,7 +59,7 @@ function AuthCallback() {
       }
     };
 
-    finishLogin();
+    void finishLogin();
 
     return () => {
       isMounted = false;
@@ -63,27 +71,17 @@ function AuthCallback() {
       <section className="google-callback-card">
         {errorMessage ? (
           <>
-            <div className="google-callback-error-icon">
-              !
-            </div>
-
+            <div className="google-callback-error-icon">!</div>
             <h1>Login Google gagal</h1>
-
             <p>{errorMessage}</p>
-
-            <Link
-              to="/login"
-              className="google-callback-button"
-            >
+            <Link to="/login" className="google-callback-button">
               Kembali ke halaman login
             </Link>
           </>
         ) : (
           <>
             <div className="google-callback-spinner" />
-
             <h1>Memproses login...</h1>
-
             <p>
               CivicMind sedang memverifikasi akun Google
               dan menyiapkan dashboard kamu.
