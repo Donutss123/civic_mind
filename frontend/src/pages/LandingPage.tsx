@@ -18,10 +18,7 @@ import {
   Send,
   ChevronRight,
 } from 'lucide-react'
-// Mengambil stylesheet landing page dari folder src.
 import '../App.css'
-
-// Mengambil komponen Link untuk navigasi antarhalaman.
 import { Link } from 'react-router-dom'
 
 const features = [
@@ -116,8 +113,18 @@ function App() {
       <main>
         {/* HERO */}
         <section className="hero" id="beranda">
-          <div className="hero-decoration hero-decoration-one" />
-          <div className="hero-decoration hero-decoration-two" />
+          <video
+            className="hero-video"
+            autoPlay
+            muted
+            loop
+            playsInline
+            aria-hidden="true"
+          >
+            <source src="/civicmind-hero.mp4" type="video/mp4" />
+          </video>
+
+          <div className="hero-overlay" />
 
           <div className="container hero-container">
             <div className="hero-content">
@@ -153,65 +160,6 @@ function App() {
                   <ShieldCheck size={19} />
                 </div>
                 <span>Pelaporan transparan untuk komunitas yang lebih baik</span>
-              </div>
-            </div>
-
-            {/* HERO VISUAL */}
-            <div className="hero-visual">
-              <div className="visual-glow" />
-
-              <div className="visual-heading">
-                <div>
-                  <span className="visual-label">CIVICMIND OVERVIEW</span>
-                  <h3>Lingkungan Lebih Baik</h3>
-                </div>
-                <div className="live-indicator">
-                  <span /> Live
-                </div>
-              </div>
-
-              <div className="illustration">
-                <div className="sun" />
-                <div className="hill hill-back" />
-                <div className="hill hill-front" />
-
-                <div className="tree tree-one">
-                  <span />
-                </div>
-                <div className="tree tree-two">
-                  <span />
-                </div>
-                <div className="house">
-                  <div className="roof" />
-                  <div className="house-body">
-                    <span className="window" />
-                    <span className="door" />
-                  </div>
-                </div>
-
-                <div className="illustration-caption">
-                  <Leaf size={18} />
-                  <span>Mulai dari kepedulian kita</span>
-                </div>
-              </div>
-
-              <div className="floating-report">
-                <div className="report-icon">
-                  <MapPin size={19} />
-                </div>
-                <div className="report-text">
-                  <strong>Laporan Lingkungan</strong>
-                  <span>Menunggu penanganan</span>
-                </div>
-                <span className="report-dot" />
-              </div>
-
-              <div className="floating-success">
-                <CheckCircle2 size={19} />
-                <div>
-                  <strong>Perubahan dimulai</strong>
-                  <span>Melalui partisipasi warga</span>
-                </div>
               </div>
             </div>
           </div>

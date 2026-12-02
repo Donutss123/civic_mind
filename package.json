@@ -21,7 +21,7 @@
   "homepage": "https://github.com/Donutss123/civic_mind#readme",
   "devDependencies": {
     "@types/multer": "^2.3.0",
-    "concurrently": "^10.0.7"
+    "concurrently": "^10.1.0"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",
