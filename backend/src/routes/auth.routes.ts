@@ -1,4 +1,3 @@
-
 import { Router } from "express";
 
 import {
@@ -6,6 +5,10 @@ import {
   login,
   getMe
 } from "../controllers/auth.controller";
+
+import {
+  googleLogin
+} from "../controllers/googleAuth.controller";
 
 import {
   authenticateToken
@@ -26,6 +29,11 @@ router.post(
 router.post(
   "/login",
   login
+);
+
+router.post(
+  "/google",
+  googleLogin
 );
 
 router.get(
