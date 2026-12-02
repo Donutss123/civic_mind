@@ -17,7 +17,8 @@ export const supabase = createClient(
     auth: {
       persistSession: true,
       autoRefreshToken: true,
-      detectSessionInUrl: true,
+      // Callback PKCE ditangani eksplisit di AuthCallback.tsx.
+      detectSessionInUrl: false,
       flowType: "pkce"
     }
   }
