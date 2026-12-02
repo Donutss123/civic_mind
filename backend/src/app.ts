@@ -11,7 +11,7 @@ const app = express();
 // Daftar alamat frontend yang diizinkan mengakses backend
 const allowedOrigins = [
   "http://localhost:5173",
-  process.env.VITE_API_URL,
+  process.env.FRONTEND_URL,
 ].filter((origin): origin is string => Boolean(origin));
 
 app.use(
