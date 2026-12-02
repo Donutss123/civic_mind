@@ -1,0 +1,166 @@
+
+.auth-confirm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(10, 35, 26, 0.58);
+  backdrop-filter: blur(4px);
+}
+
+.auth-confirm-modal {
+  width: 100%;
+  max-width: 510px;
+  max-height: min(90vh, 760px);
+  overflow-y: auto;
+  padding: 27px;
+  border: 1px solid #e1ebe4;
+  border-radius: 18px;
+  background: #ffffff;
+  box-shadow: 0 22px 70px rgba(0, 0, 0, 0.2);
+}
+
+.auth-confirm-heading {
+  position: relative;
+  padding-right: 25px;
+}
+
+.auth-confirm-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 17px;
+  border-radius: 14px;
+  color: #07834f;
+  background: #e8f7ed;
+}
+
+.auth-confirm-close {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid #e1ebe4;
+  border-radius: 9px;
+  color: #718078;
+  background: #ffffff;
+  cursor: pointer;
+}
+
+.auth-confirm-close:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.auth-confirm-heading h2 {
+  margin: 0 0 8px;
+  color: #173c31;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 23px;
+  font-weight: 800;
+}
+
+.auth-confirm-heading p {
+  margin: 0;
+  color: #718078;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.auth-confirm-details {
+  display: grid;
+  gap: 0;
+  margin: 23px 0;
+  border: 1px solid #e4eee7;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.auth-confirm-details > div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px 14px;
+  border-bottom: 1px solid #e9f0eb;
+}
+
+.auth-confirm-details > div:last-child {
+  border-bottom: none;
+}
+
+.auth-confirm-details span {
+  color: #84938a;
+  font-size: 11px;
+}
+
+.auth-confirm-details strong {
+  overflow-wrap: anywhere;
+  color: #244b3c;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.auth-confirm-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.auth-confirm-actions button {
+  min-height: 46px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.auth-confirm-actions button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.auth-confirm-edit {
+  border: 1px solid #cbd5cf;
+  color: #47705a;
+  background: #ffffff;
+}
+
+.auth-confirm-edit:hover:not(:disabled) {
+  background: #f3f8f4;
+}
+
+.auth-confirm-submit {
+  border: 1px solid #07834f;
+  color: #ffffff;
+  background: #07834f;
+}
+
+.auth-confirm-submit:hover:not(:disabled) {
+  background: #066b41;
+}
+
+@media (max-width: 520px) {
+  .auth-confirm-modal {
+    padding: 21px 17px;
+  }
+
+  .auth-confirm-heading h2 {
+    font-size: 20px;
+  }
+
+  .auth-confirm-actions {
+    grid-template-columns: 1fr;
+  }
+}

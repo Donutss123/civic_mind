@@ -15,6 +15,10 @@ import {
 } from "../controllers/adminReports.controller";
 
 import {
+  getAdminMonthlyStats
+} from "../controllers/adminMonthlyStats.controller";
+
+import {
   getMyAssignments,
   getAdminAssignments,
   respondToAssignment,
@@ -39,7 +43,6 @@ const router = Router();
 
 // ======================================================
 // PENUGASAN PETUGAS
-// Letakkan sebelum route /:id agar tidak tertangkap sebagai ID.
 // ======================================================
 
 router.get(
@@ -57,6 +60,23 @@ router.get(
 );
 
 // ======================================================
+// STATISTIK
+// ======================================================
+
+router.get(
+  "/stats",
+  authenticateToken,
+  getReportStats
+);
+
+router.get(
+  "/admin/monthly-stats",
+  authenticateToken,
+  authorizeRole("admin"),
+  getAdminMonthlyStats
+);
+
+// ======================================================
 // DAFTAR LAPORAN
 // ======================================================
 
@@ -64,12 +84,6 @@ router.get(
   "/",
   authenticateToken,
   getReports
-);
-
-router.get(
-  "/stats",
-  authenticateToken,
-  getReportStats
 );
 
 router.get(

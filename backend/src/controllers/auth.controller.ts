@@ -8,8 +8,20 @@ import { z } from "zod";
 import { getProfilePhotoUrl } from "../services/profilePhoto.service";
 
 const registerSchema = z.object({
-  name: z.string().trim().min(2, "Nama minimal 2 karakter"),
+  name: z.string().trim().min(2, "Nama minimal 2 karakter").max(100),
   email: z.string().trim().toLowerCase().email("Email tidak valid"),
+  phone_number: z.string().trim().min(8, "Nomor handphone minimal 8 karakter").max(25),
+  address: z.string().trim().min(5, "Alamat lengkap wajib diisi").max(500),
+  place_of_birth: z.string().trim().min(2, "Tempat lahir wajib diisi").max(100),
+  date_of_birth: z.string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Format tanggal lahir tidak valid")
+    .refine((value) => {
+      const date = new Date(`${value}T00:00:00.000Z`);
+      return (
+        !Number.isNaN(date.getTime()) &&
+        date.toISOString().slice(0, 10) === value
+      );
+    }, "Tanggal lahir tidak valid"),
   password: z.string().min(8, "Password minimal 8 karakter")
 });
 
@@ -35,7 +47,15 @@ export async function register(req: Request, res: Response) {
       });
     }
 
-    const { name, email, password } = parsed.data;
+    const {
+      name,
+      email,
+      phone_number,
+      address,
+      place_of_birth,
+      date_of_birth,
+      password
+    } = parsed.data;
 
     const existing = await pool.query(
       "SELECT id FROM public.users WHERE email = $1",
@@ -53,10 +73,35 @@ export async function register(req: Request, res: Response) {
 
     const result = await pool.query(
       `INSERT INTO public.users
-        (name, email, password_hash, role)
-       VALUES ($1, $2, $3, 'warga')
-       RETURNING id, name, email, role`,
-      [name, email, passwordHash]
+        (
+          name,
+          email,
+          password_hash,
+          role,
+          phone_number,
+          address,
+          place_of_birth,
+          date_of_birth
+        )
+       VALUES ($1, $2, $3, 'warga', $4, $5, $6, $7)
+       RETURNING
+         id,
+         name,
+         email,
+         role,
+         phone_number,
+         address,
+         place_of_birth,
+         date_of_birth`,
+      [
+        name,
+        email,
+        passwordHash,
+        phone_number,
+        address,
+        place_of_birth,
+        date_of_birth
+      ]
     );
 
     return res.status(201).json({

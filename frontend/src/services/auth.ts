@@ -19,6 +19,10 @@ interface LoginPayload {
 interface RegisterPayload {
   name: string
   email: string
+  phone_number: string
+  address: string
+  place_of_birth: string
+  date_of_birth: string
   password: string
 }
 

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   AlertCircle,
   CalendarDays,
@@ -6,12 +7,15 @@ import {
   Clock3,
   FileText,
   TrendingUp,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react'
 import AdminLayout from './AdminLayout'
 import {
-  getReportStats,
-  type ReportStatistics,
-} from '../../services/report'
+  getAdminMonthlyStats,
+  type AdminMonthlyStatistics,
+} from '../../services/adminStats'
+import './DashboardAdminMonthly.css'
 
 const categoryColors = [
   '#07834f',
@@ -21,6 +25,33 @@ const categoryColors = [
   '#db5275',
   '#2563eb',
 ]
+
+function getCurrentMonthKey() {
+  const now = new Date()
+
+  return `${now.getFullYear()}-${String(
+    now.getMonth() + 1
+  ).padStart(2, '0')}`
+}
+
+function formatMonthTitle(value: string) {
+  const [year, month] = value.split('-').map(Number)
+  const date = new Date(year, month - 1, 1)
+
+  return date.toLocaleDateString('id-ID', {
+    month: 'long',
+    year: 'numeric',
+  })
+}
+
+function moveMonth(value: string, amount: number) {
+  const [year, month] = value.split('-').map(Number)
+  const date = new Date(year, month - 1 + amount, 1)
+
+  return `${date.getFullYear()}-${String(
+    date.getMonth() + 1
+  ).padStart(2, '0')}`
+}
 
 function StatCard({
   title,
@@ -32,7 +63,7 @@ function StatCard({
   title: string
   value: number
   description: string
-  icon: React.ReactNode
+  icon: ReactNode
   tone: 'green' | 'orange' | 'blue' | 'purple'
 }) {
   return (
@@ -50,29 +81,14 @@ function StatCard({
   )
 }
 
-function getLastSixMonths() {
-  const now = new Date()
-
-  return Array.from({ length: 6 }, (_, index) => {
-    const date = new Date(
-      now.getFullYear(),
-      now.getMonth() - (5 - index),
-      1
-    )
-
-    return {
-      month: date.toLocaleDateString('id-ID', {
-        month: 'short',
-      }),
-      year: date.getFullYear(),
-      monthIndex: date.getMonth() + 1,
-    }
-  })
-}
-
 export default function DashboardAdmin() {
+  const currentMonth = getCurrentMonthKey()
+
+  const [selectedMonth, setSelectedMonth] =
+    useState(currentMonth)
+
   const [statistics, setStatistics] =
-    useState<ReportStatistics | null>(null)
+    useState<AdminMonthlyStatistics | null>(null)
 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -80,16 +96,20 @@ export default function DashboardAdmin() {
   useEffect(() => {
     let active = true
 
-    getReportStats()
+    setLoading(true)
+    setError('')
+
+    getAdminMonthlyStats(selectedMonth)
       .then((data) => {
         if (active) setStatistics(data)
       })
       .catch((err: unknown) => {
         if (active) {
+          setStatistics(null)
           setError(
             err instanceof Error
               ? err.message
-              : 'Gagal mengambil statistik.'
+              : 'Gagal mengambil statistik bulanan.'
           )
         }
       })
@@ -100,30 +120,34 @@ export default function DashboardAdmin() {
     return () => {
       active = false
     }
-  }, [])
+  }, [selectedMonth])
 
+  const monthTitle = formatMonthTitle(selectedMonth)
   const summary = statistics?.summary
 
-  const months = useMemo(() => {
-    const rows = statistics?.byMonth ?? []
+  const dailyReports = useMemo(() => {
+    const [year, month] = selectedMonth.split('-').map(Number)
+    const daysInMonth = new Date(year, month, 0).getDate()
 
-    return getLastSixMonths().map((item) => ({
-      ...item,
-      value:
-        rows.find(
-          (row) =>
-            row.year === item.year &&
-            row.month === item.monthIndex
-        )?.total ?? 0,
+    const totalsByDay = new Map(
+      (statistics?.byDay ?? []).map((item) => [
+        item.day,
+        item.total,
+      ])
+    )
+
+    return Array.from({ length: daysInMonth }, (_, index) => ({
+      day: index + 1,
+      total: totalsByDay.get(index + 1) ?? 0,
     }))
-  }, [statistics])
+  }, [statistics, selectedMonth])
 
   const categories = statistics?.byCategory ?? []
   const total = summary?.total ?? 0
 
-  const maxMonth = Math.max(
+  const maxDailyTotal = Math.max(
     1,
-    ...months.map((item) => item.value)
+    ...dailyReports.map((item) => item.total)
   )
 
   let running = 0
@@ -132,10 +156,9 @@ export default function DashboardAdmin() {
     .map((item, index) => {
       const start = running
 
-      running +=
-        total > 0
-          ? (item.total / total) * 100
-          : 0
+      running += total > 0
+        ? (item.total / total) * 100
+        : 0
 
       return `${
         categoryColors[index % categoryColors.length]
@@ -143,13 +166,62 @@ export default function DashboardAdmin() {
     })
     .join(', ')
 
+  const changeSelectedMonth = (amount: number) => {
+    setSelectedMonth((previous) =>
+      moveMonth(previous, amount)
+    )
+  }
+
   return (
     <AdminLayout
       title="Dashboard Admin 👋"
-      subtitle="Pantau ringkasan laporan dan perkembangan penanganan masalah di lingkungan desa."
+      subtitle="Pantau laporan dan kategori berdasarkan periode bulanan."
     >
+      <section className="admin-month-control-v2">
+        <div className="admin-month-control-info-v2">
+          <span>PERIODE STATISTIK</span>
+          <strong>{monthTitle}</strong>
+          <small>
+            Pilih bulan untuk melihat laporan dan kategori pada periode tersebut.
+          </small>
+        </div>
+
+        <div className="admin-month-picker-v2">
+          <button
+            type="button"
+            aria-label="Lihat bulan sebelumnya"
+            title="Bulan sebelumnya"
+            onClick={() => changeSelectedMonth(-1)}
+          >
+            <ChevronLeft size={18} />
+          </button>
+
+          <input
+            type="month"
+            value={selectedMonth}
+            max={currentMonth}
+            onChange={(event) => {
+              if (event.target.value) {
+                setSelectedMonth(event.target.value)
+              }
+            }}
+            aria-label="Pilih bulan statistik"
+          />
+
+          <button
+            type="button"
+            aria-label="Lihat bulan berikutnya"
+            title="Bulan berikutnya"
+            disabled={selectedMonth >= currentMonth}
+            onClick={() => changeSelectedMonth(1)}
+          >
+            <ChevronRight size={18} />
+          </button>
+        </div>
+      </section>
+
       {error && (
-        <div className="admin-error-v2">
+        <div className="admin-error-v2" role="alert">
           <AlertCircle size={17} />
           {error}
         </div>
@@ -157,15 +229,15 @@ export default function DashboardAdmin() {
 
       {loading ? (
         <div className="admin-empty-v2">
-          Memuat statistik dashboard...
+          Memuat statistik {monthTitle}...
         </div>
-      ) : (
+      ) : statistics ? (
         <>
           <section className="admin-stats-v2">
             <StatCard
               title="Total Laporan"
               value={summary?.total ?? 0}
-              description="Seluruh laporan masuk"
+              description={`Pada ${monthTitle}`}
               icon={<FileText size={21} />}
               tone="green"
             />
@@ -173,7 +245,7 @@ export default function DashboardAdmin() {
             <StatCard
               title="Menunggu Verifikasi"
               value={summary?.baru ?? 0}
-              description="Perlu pemeriksaan admin"
+              description="Status BARU"
               icon={<Clock3 size={21} />}
               tone="orange"
             />
@@ -192,7 +264,7 @@ export default function DashboardAdmin() {
             <StatCard
               title="Selesai"
               value={summary?.selesai ?? 0}
-              description="Penanganan diselesaikan"
+              description="Status SELESAI"
               icon={<CheckCircle2 size={21} />}
               tone="purple"
             />
@@ -204,51 +276,62 @@ export default function DashboardAdmin() {
                 <div>
                   <h2>Grafik Laporan</h2>
                   <p>
-                    Jumlah laporan selama enam bulan terakhir
+                    Jumlah laporan berdasarkan tanggal pada {monthTitle}
                   </p>
                 </div>
 
                 <span className="admin-panel-tag-v2">
-                  6 Bulan
+                  {total} Laporan
                 </span>
               </div>
 
-              <div className="admin-bar-chart-v2">
-                <div className="admin-chart-y-v2">
-                  <span>{maxMonth}</span>
-                  <span>{Math.round(maxMonth * 0.75)}</span>
-                  <span>{Math.round(maxMonth * 0.5)}</span>
-                  <span>{Math.round(maxMonth * 0.25)}</span>
-                  <span>0</span>
+              {total === 0 ? (
+                <div className="admin-month-empty-v2">
+                  <CalendarDays size={25} />
+                  <strong>Belum ada laporan</strong>
+                  <span>
+                    Tidak ada laporan yang tercatat pada {monthTitle}.
+                  </span>
                 </div>
-
-                <div className="admin-chart-bars-v2">
-                  {months.map((item) => (
-                    <div
-                      className="admin-chart-column-v2"
-                      key={`${item.year}-${item.monthIndex}`}
-                    >
-                      <div className="admin-chart-bar-area-v2">
-                        <div
-                          className="admin-chart-bar-v2"
-                          style={{
-                            height: `${
-                              item.value === 0
-                                ? 0
-                                : Math.max(
+              ) : (
+                <div className="admin-month-chart-scroll-v2">
+                  <div
+                    className="admin-month-chart-grid-v2"
+                    style={{
+                      gridTemplateColumns:
+                        `repeat(${dailyReports.length}, minmax(13px, 1fr))`,
+                    }}
+                  >
+                    {dailyReports.map((item) => (
+                      <div
+                        className="admin-month-day-column-v2"
+                        key={item.day}
+                        title={`${item.total} laporan pada tanggal ${item.day}`}
+                      >
+                        <div className="admin-month-bar-track-v2">
+                          <div
+                            className="admin-month-bar-v2"
+                            style={{
+                              height: item.total === 0
+                                ? '0%'
+                                : `${Math.max(
                                     3,
-                                    (item.value / maxMonth) * 100
-                                  )
-                            }%`,
-                          }}
-                          title={`${item.value} laporan`}
-                        />
-                      </div>
+                                    (item.total / maxDailyTotal) * 100
+                                  )}%`,
+                            }}
+                          />
+                        </div>
 
-                      <span>{item.month}</span>
-                    </div>
-                  ))}
+                        <span>{item.day}</span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
+              )}
+
+              <div className="admin-month-chart-footer-v2">
+                <span>Hari ke-1</span>
+                <span>Hari ke-{dailyReports.length}</span>
               </div>
             </article>
 
@@ -257,7 +340,7 @@ export default function DashboardAdmin() {
                 <div>
                   <h2>Kategori Laporan</h2>
                   <p>
-                    Distribusi laporan berdasarkan kategori
+                    Distribusi kategori pada {monthTitle}
                   </p>
                 </div>
               </div>
@@ -281,11 +364,7 @@ export default function DashboardAdmin() {
                   {categories.map((category, index) => (
                     <div
                       className="admin-category-item-v2"
-                      key={
-                        category.id ??
-                        category.name ??
-                        index
-                      }
+                      key={category.id ?? category.name ?? index}
                     >
                       <span
                         className="admin-category-dot-v2"
@@ -298,7 +377,7 @@ export default function DashboardAdmin() {
                       />
 
                       <span className="admin-category-name-v2">
-                        {category.name || 'Tanpa kategori'}
+                        {category.name}
                       </span>
 
                       <strong>
@@ -309,12 +388,16 @@ export default function DashboardAdmin() {
                           : 0}
                         %
                       </strong>
+
+                      <small className="admin-category-count-v2">
+                        ({category.total})
+                      </small>
                     </div>
                   ))}
 
                   {categories.length === 0 && (
                     <span className="admin-hint-v2">
-                      Belum ada data kategori.
+                      Belum ada data kategori pada bulan ini.
                     </span>
                   )}
                 </div>
@@ -322,16 +405,17 @@ export default function DashboardAdmin() {
             </article>
           </section>
 
-          <div className="admin-hint-v2" style={{ marginTop: 16 }}>
+          <div className="admin-hint-v2 admin-month-note-v2">
             <CalendarDays
-              size={13}
+              size={14}
               style={{ verticalAlign: 'middle' }}
             />{' '}
-            Statistik diambil langsung dari data laporan yang
-            tersimpan.
+            Statistik menampilkan data laporan yang dibuat pada{' '}
+            <strong>{monthTitle}</strong>. Gunakan pemilih bulan
+            untuk melihat periode sebelumnya.
           </div>
         </>
-      )}
+      ) : null}
     </AdminLayout>
   )
 }

@@ -1,9 +1,10 @@
+
 import { Request, Response } from "express";
 import { pool } from "../config/database";
 import { AuthenticatedRequest } from "../middleware/auth.middleware";
 
 // Direktori pengguna khusus admin.
-// Jangan pernah mengambil kolom password atau password hash.
+// Data password dan password_hash tidak pernah diambil.
 export async function getAdminUserDirectory(
   req: Request,
   res: Response
@@ -26,7 +27,11 @@ export async function getAdminUserDirectory(
          id,
          name,
          email,
-         role
+         role,
+         phone_number,
+         address,
+         place_of_birth,
+         date_of_birth
        FROM public.users
        WHERE role IN ('warga', 'petugas')
        ORDER BY role ASC, name ASC`
@@ -38,10 +43,7 @@ export async function getAdminUserDirectory(
       data: result.rows
     });
   } catch (error) {
-    console.error(
-      "GET ADMIN USER DIRECTORY ERROR:",
-      error
-    );
+    console.error("GET ADMIN USER DIRECTORY ERROR:", error);
 
     return res.status(500).json({
       success: false,

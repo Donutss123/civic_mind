@@ -1,10 +1,15 @@
+
 import { apiRequest, getAuthToken } from './api'
 
 export interface AdminDirectoryUser {
-  id: string
+  id: string | number
   name: string
   email: string
   role: 'warga' | 'petugas'
+  phone_number: string | null
+  address: string | null
+  place_of_birth: string | null
+  date_of_birth: string | null
 }
 
 export async function getAdminDirectoryUsers(): Promise<

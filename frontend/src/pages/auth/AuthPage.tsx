@@ -1,13 +1,7 @@
 
-// Mengambil state untuk mengelola input dan visibilitas password.
 import { useState, type ChangeEvent, type FormEvent } from 'react'
-
-// Mengambil fungsi komunikasi autentikasi dari backend.
 import { loginUser, registerUser, saveSession } from '../../services/auth'
-
-// Mengambil Link untuk navigasi dan ikon untuk tampilan form.
 import { Link, useNavigate } from 'react-router-dom'
-
 import {
   Leaf,
   Eye,
@@ -17,43 +11,61 @@ import {
   User,
   ArrowLeft,
   ShieldCheck,
+  Phone,
+  MapPin,
+  CalendarDays,
+  Home,
+  CheckCircle2,
+  X,
 } from 'lucide-react'
-
-// Mengambil stylesheet khusus halaman autentikasi.
 import './AuthPage.css'
+import './AuthConfirmation.css'
 
-// Menentukan mode halaman yang diperbolehkan.
 interface AuthPageProps {
   mode: 'login' | 'register'
 }
 
-// Komponen autentikasi yang bisa menampilkan Login maupun Register.
+function formatBirthDate(value: string) {
+  if (!value) return '-'
+
+  const [year, month, day] = value.split('-')
+  return `${day}/${month}/${year}`
+}
+
+function getLocalDateString() {
+  const now = new Date()
+  const year = now.getFullYear()
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+
+  return `${year}-${month}-${day}`
+}
+
 function AuthPage({ mode }: AuthPageProps) {
   const isRegister = mode === 'register'
   const navigate = useNavigate()
 
-  // Mengelola kondisi untuk menampilkan atau menyembunyikan password.
   const [showPassword, setShowPassword] = useState(false)
+  const [showConfirmation, setShowConfirmation] = useState(false)
 
-  // Menyimpan seluruh nilai input form.
   const [form, setForm] = useState({
     name: '',
     email: '',
+    phone_number: '',
+    address: '',
+    place_of_birth: '',
+    date_of_birth: '',
     password: '',
     confirmPassword: '',
-    role: 'warga',
   })
 
-  // Menyimpan pesan validasi atau informasi form.
   const [message, setMessage] = useState('')
-  const [messageType, setMessageType] = useState<'error' | 'success' | ''>('')
-
-  // Menandai proses request agar tombol tidak dikirim berulang kali.
+  const [messageType, setMessageType] =
+    useState<'error' | 'success' | ''>('')
   const [isLoading, setIsLoading] = useState(false)
 
-  // Memperbarui nilai input ketika pengguna mengetik.
   const handleChange = (
-    event: ChangeEvent<HTMLInputElement | HTMLSelectElement>,
+    event: ChangeEvent<HTMLInputElement>,
   ) => {
     const { name, value } = event.target
 
@@ -62,89 +74,94 @@ function AuthPage({ mode }: AuthPageProps) {
       [name]: value,
     }))
 
-    // Menghapus pesan lama saat pengguna memperbaiki input.
     setMessage('')
     setMessageType('')
   }
 
-  // Memvalidasi input lalu mengirim data ke backend.
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (
+    event: FormEvent<HTMLFormElement>,
+  ) => {
     event.preventDefault()
 
     setMessage('')
     setMessageType('')
-    setIsLoading(true)
 
     try {
-      // Memastikan email memiliki format yang benar.
       const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-      if (!emailPattern.test(form.email)) {
+      if (!emailPattern.test(form.email.trim())) {
         throw new Error('Format email belum benar.')
       }
 
-      // Memastikan password memenuhi batas minimal backend.
       if (form.password.length < 8) {
         throw new Error('Password minimal harus 8 karakter.')
       }
 
       if (isRegister) {
-        // Memastikan nama dan konfirmasi password sudah benar.
-        if (!form.name.trim()) {
-          throw new Error('Nama lengkap wajib diisi.')
+        if (form.name.trim().length < 2) {
+          throw new Error('Nama lengkap minimal 2 karakter.')
+        }
+
+        if (form.phone_number.trim().length < 8) {
+          throw new Error('Nomor handphone minimal 8 karakter.')
+        }
+
+        if (form.address.trim().length < 5) {
+          throw new Error('Alamat lengkap wajib diisi.')
+        }
+
+        if (form.place_of_birth.trim().length < 2) {
+          throw new Error('Tempat lahir wajib diisi.')
+        }
+
+        if (!form.date_of_birth) {
+          throw new Error('Tanggal lahir wajib diisi.')
+        }
+
+        const today = getLocalDateString()
+
+        if (form.date_of_birth > today) {
+          throw new Error('Tanggal lahir tidak boleh di masa depan.')
         }
 
         if (form.password !== form.confirmPassword) {
           throw new Error('Konfirmasi password tidak cocok.')
         }
 
-        // Mengirim data registrasi ke backend.
-        const result = await registerUser({
-          name: form.name.trim(),
-          email: form.email.trim(),
-          password: form.password,
-        })
-
-        setMessage(result.message || 'Registrasi berhasil. Silakan login.')
-        setMessageType('success')
+        // Data diperiksa terlebih dahulu sebelum dikirim ke backend.
+        setShowConfirmation(true)
         return
       }
 
-      // Mengirim kredensial ke backend.
+      setIsLoading(true)
+
       const result = await loginUser({
         email: form.email.trim(),
         password: form.password,
       })
 
-      // Memastikan backend mengembalikan token dan informasi pengguna.
       if (!result.data?.token || !result.data?.user) {
         throw new Error('Respons login dari server tidak lengkap.')
       }
 
-      // Menyimpan sesi autentikasi setelah login berhasil.
       saveSession(result.data.token, result.data.user)
 
-      // Mengarahkan pengguna sesuai role dari backend.
       const role = result.data.user.role?.trim().toLowerCase()
 
       switch (role) {
         case 'warga':
           navigate('/warga/dashboard', { replace: true })
           break
-
         case 'admin':
           navigate('/admin/dashboard', { replace: true })
           break
-
         case 'petugas':
           navigate('/petugas/dashboard', { replace: true })
           break
-
         default:
           throw new Error('Role akun tidak dikenali.')
       }
     } catch (error) {
-      // Menampilkan pesan validasi atau error dari backend.
       setMessage(
         error instanceof Error
           ? error.message
@@ -152,14 +169,51 @@ function AuthPage({ mode }: AuthPageProps) {
       )
       setMessageType('error')
     } finally {
-      // Mengaktifkan kembali tombol setelah request selesai.
+      setIsLoading(false)
+    }
+  }
+
+  const confirmRegistration = async () => {
+    setIsLoading(true)
+    setMessage('')
+    setMessageType('')
+
+    try {
+      const result = await registerUser({
+        name: form.name.trim(),
+        email: form.email.trim(),
+        phone_number: form.phone_number.trim(),
+        address: form.address.trim(),
+        place_of_birth: form.place_of_birth.trim(),
+        date_of_birth: form.date_of_birth,
+        password: form.password,
+      })
+
+      if (!result.success) {
+        throw new Error(result.message || 'Registrasi gagal.')
+      }
+
+      // Setelah server berhasil menyimpan akun, kembali ke beranda.
+      navigate('/', {
+        replace: true,
+        state: {
+          registrationSuccess: true,
+        },
+      })
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : 'Tidak dapat menyelesaikan registrasi.',
+      )
+      setMessageType('error')
+    } finally {
       setIsLoading(false)
     }
   }
 
   return (
     <main className="auth-page">
-      {/* Panel kiri berisi identitas dan informasi CivicMind. */}
       <section className="auth-visual">
         <Link to="/" className="auth-brand">
           <span className="auth-brand-icon">
@@ -169,7 +223,9 @@ function AuthPage({ mode }: AuthPageProps) {
         </Link>
 
         <div className="auth-visual-content">
-          <span className="auth-eyebrow">SMART COMMUNITY PLATFORM</span>
+          <span className="auth-eyebrow">
+            SMART COMMUNITY PLATFORM
+          </span>
 
           <h1>
             Bersama membangun
@@ -186,11 +242,12 @@ function AuthPage({ mode }: AuthPageProps) {
 
           <div className="auth-visual-note">
             <ShieldCheck size={21} />
-            <span>Platform pelaporan masyarakat yang transparan.</span>
+            <span>
+              Platform pelaporan masyarakat yang transparan.
+            </span>
           </div>
         </div>
 
-        {/* Ilustrasi dekoratif sederhana menggunakan CSS. */}
         <div className="auth-decoration" aria-hidden="true">
           <div className="auth-circle auth-circle-one" />
           <div className="auth-circle auth-circle-two" />
@@ -204,7 +261,6 @@ function AuthPage({ mode }: AuthPageProps) {
         </span>
       </section>
 
-      {/* Panel kanan berisi form login atau register. */}
       <section className="auth-content">
         <div className="auth-form-container">
           <Link to="/" className="auth-back-link">
@@ -214,36 +270,114 @@ function AuthPage({ mode }: AuthPageProps) {
 
           <div className="auth-heading">
             <span className="auth-section-label">
-              {isRegister ? 'BUAT AKUN BARU' : 'SELAMAT DATANG KEMBALI'}
+              {isRegister
+                ? 'BUAT AKUN BARU'
+                : 'SELAMAT DATANG KEMBALI'}
             </span>
 
-            <h2>{isRegister ? 'Daftar akun' : 'Masuk ke CivicMind'}</h2>
+            <h2>
+              {isRegister ? 'Daftar akun' : 'Masuk ke CivicMind'}
+            </h2>
 
             <p>
               {isRegister
-                ? 'Bergabunglah dan mulai berkontribusi untuk lingkunganmu.'
+                ? 'Lengkapi data diri untuk membuat akun CivicMind.'
                 : 'Masuk untuk melihat laporan dan aktivitas lingkunganmu.'}
             </p>
           </div>
 
           <form className="auth-form" onSubmit={handleSubmit}>
-            {/* Nama hanya ditampilkan saat pengguna mendaftar. */}
             {isRegister && (
-              <div className="auth-field">
-                <label htmlFor="name">Nama lengkap</label>
-                <div className="auth-input-wrapper">
-                  <User size={18} />
-                  <input
-                    id="name"
-                    name="name"
-                    type="text"
-                    placeholder="Masukkan nama lengkap"
-                    value={form.name}
-                    onChange={handleChange}
-                    required
-                  />
+              <>
+                <div className="auth-field">
+                  <label htmlFor="name">Nama lengkap</label>
+                  <div className="auth-input-wrapper">
+                    <User size={18} />
+                    <input
+                      id="name"
+                      name="name"
+                      type="text"
+                      placeholder="Masukkan nama lengkap"
+                      value={form.name}
+                      onChange={handleChange}
+                      autoComplete="name"
+                      required
+                    />
+                  </div>
                 </div>
-              </div>
+
+                <div className="auth-field">
+                  <label htmlFor="phone_number">
+                    Nomor handphone
+                  </label>
+                  <div className="auth-input-wrapper">
+                    <Phone size={18} />
+                    <input
+                      id="phone_number"
+                      name="phone_number"
+                      type="tel"
+                      placeholder="Contoh: 081234567890"
+                      value={form.phone_number}
+                      onChange={handleChange}
+                      autoComplete="tel"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="auth-field">
+                  <label htmlFor="address">Alamat lengkap</label>
+                  <div className="auth-input-wrapper">
+                    <Home size={18} />
+                    <input
+                      id="address"
+                      name="address"
+                      type="text"
+                      placeholder="Jalan, RT/RW, kelurahan/desa, kecamatan"
+                      value={form.address}
+                      onChange={handleChange}
+                      autoComplete="street-address"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="auth-field">
+                  <label htmlFor="place_of_birth">
+                    Tempat lahir
+                  </label>
+                  <div className="auth-input-wrapper">
+                    <MapPin size={18} />
+                    <input
+                      id="place_of_birth"
+                      name="place_of_birth"
+                      type="text"
+                      placeholder="Kota tempat lahir"
+                      value={form.place_of_birth}
+                      onChange={handleChange}
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="auth-field">
+                  <label htmlFor="date_of_birth">
+                    Tanggal lahir
+                  </label>
+                  <div className="auth-input-wrapper">
+                    <CalendarDays size={18} />
+                    <input
+                      id="date_of_birth"
+                      name="date_of_birth"
+                      type="date"
+                      value={form.date_of_birth}
+                      onChange={handleChange}
+                      max={new Date().toISOString().slice(0, 10)}
+                      required
+                    />
+                  </div>
+                </div>
+              </>
             )}
 
             <div className="auth-field">
@@ -257,6 +391,7 @@ function AuthPage({ mode }: AuthPageProps) {
                   placeholder="nama@email.com"
                   value={form.email}
                   onChange={handleChange}
+                  autoComplete="email"
                   required
                 />
               </div>
@@ -273,10 +408,12 @@ function AuthPage({ mode }: AuthPageProps) {
                   placeholder="Minimal 8 karakter"
                   value={form.password}
                   onChange={handleChange}
+                  autoComplete={
+                    isRegister ? 'new-password' : 'current-password'
+                  }
                   required
                 />
 
-                {/* Tombol untuk mengubah visibilitas password. */}
                 <button
                   type="button"
                   className="auth-password-toggle"
@@ -287,15 +424,18 @@ function AuthPage({ mode }: AuthPageProps) {
                       : 'Tampilkan password'
                   }
                 >
-                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  {showPassword
+                    ? <EyeOff size={18} />
+                    : <Eye size={18} />}
                 </button>
               </div>
             </div>
 
-            {/* Konfirmasi password hanya diperlukan saat mendaftar. */}
             {isRegister && (
               <div className="auth-field">
-                <label htmlFor="confirmPassword">Konfirmasi password</label>
+                <label htmlFor="confirmPassword">
+                  Konfirmasi password
+                </label>
                 <div className="auth-input-wrapper">
                   <Lock size={18} />
                   <input
@@ -305,15 +445,13 @@ function AuthPage({ mode }: AuthPageProps) {
                     placeholder="Ulangi password"
                     value={form.confirmPassword}
                     onChange={handleChange}
+                    autoComplete="new-password"
                     required
                   />
                 </div>
               </div>
             )}
 
-            {/* Role pendaftaran publik dibatasi untuk warga. */}
-
-            {/* Menampilkan hasil validasi form. */}
             {message && (
               <div
                 className={`auth-message auth-message-${messageType}`}
@@ -323,7 +461,6 @@ function AuthPage({ mode }: AuthPageProps) {
               </div>
             )}
 
-            {/* Tombol menampilkan status proses request ke backend. */}
             <button
               type="submit"
               className="auth-submit"
@@ -340,21 +477,134 @@ function AuthPage({ mode }: AuthPageProps) {
           <div className="auth-switch">
             {isRegister ? (
               <>
-                Sudah punya akun? <Link to="/login">Masuk di sini</Link>
+                Sudah punya akun?{' '}
+                <Link to="/login">Masuk di sini</Link>
               </>
             ) : (
               <>
-                Belum punya akun? <Link to="/register">Daftar sekarang</Link>
+                Belum punya akun?{' '}
+                <Link to="/register">Daftar sekarang</Link>
               </>
             )}
           </div>
 
           <div className="auth-security">
             <ShieldCheck size={16} />
-            <span>Data akunmu akan digunakan untuk layanan CivicMind.</span>
+            <span>
+              Data akunmu akan digunakan untuk layanan CivicMind.
+            </span>
           </div>
         </div>
       </section>
+
+      {isRegister && showConfirmation && (
+        <div
+          className="auth-confirm-overlay"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !isLoading) {
+              setShowConfirmation(false)
+            }
+          }}
+        >
+          <section
+            className="auth-confirm-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="auth-confirm-title"
+          >
+            <div className="auth-confirm-heading">
+              <span className="auth-confirm-icon">
+                <CheckCircle2 size={25} />
+              </span>
+
+              <button
+                type="button"
+                className="auth-confirm-close"
+                aria-label="Tutup konfirmasi"
+                disabled={isLoading}
+                onClick={() => setShowConfirmation(false)}
+              >
+                <X size={19} />
+              </button>
+
+              <h2 id="auth-confirm-title">
+                Apakah data sudah benar?
+              </h2>
+
+              <p>
+                Periksa kembali informasi berikut sebelum akun
+                CivicMind dibuat.
+              </p>
+            </div>
+
+            <div className="auth-confirm-details">
+              <div>
+                <span>Nama lengkap</span>
+                <strong>{form.name || '-'}</strong>
+              </div>
+
+              <div>
+                <span>Nomor handphone</span>
+                <strong>{form.phone_number || '-'}</strong>
+              </div>
+
+              <div>
+                <span>Alamat lengkap</span>
+                <strong>{form.address || '-'}</strong>
+              </div>
+
+              <div>
+                <span>Tempat lahir</span>
+                <strong>{form.place_of_birth || '-'}</strong>
+              </div>
+
+              <div>
+                <span>Tanggal lahir</span>
+                <strong>{formatBirthDate(form.date_of_birth)}</strong>
+              </div>
+
+              <div>
+                <span>Alamat email</span>
+                <strong>{form.email || '-'}</strong>
+              </div>
+            </div>
+
+            {message && (
+              <div
+                className="auth-message auth-message-error"
+                role="alert"
+              >
+                {message}
+              </div>
+            )}
+
+            <div className="auth-confirm-actions">
+              <button
+                type="button"
+                className="auth-confirm-edit"
+                disabled={isLoading}
+                onClick={() => {
+                  setShowConfirmation(false)
+                  setMessage('')
+                }}
+              >
+                Periksa kembali
+              </button>
+
+              <button
+                type="button"
+                className="auth-confirm-submit"
+                disabled={isLoading}
+                onClick={confirmRegistration}
+              >
+                {isLoading
+                  ? 'Menyimpan...'
+                  : 'Ya, data sudah benar'}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </main>
   )
 }
