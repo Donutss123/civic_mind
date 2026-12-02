@@ -51,6 +51,10 @@ jobs:
         working-directory: frontend
         run: npx cap add android
 
+      - name: Configure Google OAuth deep link
+        working-directory: frontend
+        run: node scripts/configure-android-deeplink.mjs
+
       - name: Sync Capacitor
         working-directory: frontend
         run: npx cap sync android
