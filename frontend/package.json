@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test:e2e": "playwright test",
     "test:e2e:report": "playwright show-report playwright-report",
-    "cap:sync": "cap sync"
+    "cap:sync": "cap sync android",
+    "cap:add:android": "cap add android"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
@@ -20,7 +21,10 @@
     "react-dom": "^19.3.1",
     "react-leaflet": "^5.0.0",
     "react-router-dom": "^7.18.7",
-    "@capacitor/core": "^8.0.0"
+    "@capacitor/core": "^8.0.0",
+    "@capacitor/android": "^8.0.0",
+    "@capacitor/app": "^8.0.0",
+    "@capacitor/browser": "^8.0.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
