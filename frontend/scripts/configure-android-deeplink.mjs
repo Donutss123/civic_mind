@@ -8,7 +8,7 @@ if (manifest.includes('android:scheme="com.civicmind.app"')) {
   process.exit(0);
 }
 
-const activityPattern = /(<activity\\b(?=[^>]*android:name="[^"]*MainActivity")[\\s\\S]*?>)([\\s\\S]*?)(<\\/activity>)/;
+const activityPattern = /(<activity\b(?=[^>]*android:name="[^"]*MainActivity")[\s\S]*?>)([\s\S]*?)(<\/activity>)/;
 const match = manifest.match(activityPattern);
 
 if (!match) {
@@ -23,6 +23,6 @@ const intentFilter = `
                 <data android:scheme="com.civicmind.app" android:host="auth" android:path="/callback" />
             </intent-filter>`;
 
-manifest = manifest.replace(activityPattern, `${match[1]}${match[2]}${intentFilter}\\n        ${match[3]}`);
+manifest = manifest.replace(activityPattern, match[1] + match[2] + intentFilter + "\n        " + match[3]);
 writeFileSync(manifestPath, manifest);
 console.log("CivicMind OAuth deep-link intent filter added.");
