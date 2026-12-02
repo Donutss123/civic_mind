@@ -1,32 +1,32 @@
-
 import {
   BrowserRouter,
   Routes,
   Route,
   Navigate,
-} from 'react-router-dom'
+} from "react-router-dom";
 
-import LandingPage from './pages/LandingPage'
-import AuthPage from './pages/auth/AuthPage'
+import LandingPage from "./pages/LandingPage";
+import AuthPage from "./pages/auth/AuthPage";
+import AuthCallback from "./pages/auth/AuthCallback";
 
-import DashboardWarga from './pages/DashboardWarga'
-import BuatLaporan from './pages/warga/BuatLaporan'
-import RiwayatLaporan from './pages/warga/RiwayatLaporan'
-import DetailLaporan from './pages/warga/DetailLaporan'
-import ProfilWarga from './pages/warga/ProfilWarga'
+import DashboardWarga from "./pages/DashboardWarga";
+import BuatLaporan from "./pages/warga/BuatLaporan";
+import RiwayatLaporan from "./pages/warga/RiwayatLaporan";
+import DetailLaporan from "./pages/warga/DetailLaporan";
+import ProfilWarga from "./pages/warga/ProfilWarga";
 
-import DashboardAdmin from './pages/admin/DashboardAdmin'
-import VerifikasiLaporan from './pages/admin/VerifikasiLaporan'
-import DaftarLaporan from './pages/admin/DaftarLaporan'
-import DaftarPenanganan from './pages/admin/DaftarPenanganan'
-import DaftarPengguna from './pages/admin/DaftarPengguna'
+import DashboardAdmin from "./pages/admin/DashboardAdmin";
+import VerifikasiLaporan from "./pages/admin/VerifikasiLaporan";
+import DaftarLaporan from "./pages/admin/DaftarLaporan";
+import DaftarPenanganan from "./pages/admin/DaftarPenanganan";
+import DaftarPengguna from "./pages/admin/DaftarPengguna";
 
-import DashboardPetugas from './pages/petugas/DashboardPetugas'
-import DaftarTugasPetugas from './pages/petugas/DaftarTugasPetugas'
-import TugasSelesaiPetugas from './pages/petugas/TugasSelesaiPetugas'
-import ProfilPetugas from './pages/petugas/ProfilPetugas'
+import DashboardPetugas from "./pages/petugas/DashboardPetugas";
+import DaftarTugasPetugas from "./pages/petugas/DaftarTugasPetugas";
+import TugasSelesaiPetugas from "./pages/petugas/TugasSelesaiPetugas";
+import ProfilPetugas from "./pages/petugas/ProfilPetugas";
 
-import ProtectedRoute from './components/ProtectedRoute'
+import ProtectedRoute from "./components/ProtectedRoute";
 
 function App() {
   return (
@@ -47,12 +47,18 @@ function App() {
           element={<AuthPage mode="register" />}
         />
 
+        {/* CALLBACK GOOGLE */}
+        <Route
+          path="/auth/callback"
+          element={<AuthCallback />}
+        />
+
         {/* ================= WARGA ================= */}
 
         <Route
           path="/warga/dashboard"
           element={
-            <ProtectedRoute allowedRoles={['warga']}>
+            <ProtectedRoute allowedRoles={["warga"]}>
               <DashboardWarga />
             </ProtectedRoute>
           }
@@ -61,7 +67,7 @@ function App() {
         <Route
           path="/warga/laporan/buat"
           element={
-            <ProtectedRoute allowedRoles={['warga']}>
+            <ProtectedRoute allowedRoles={["warga"]}>
               <BuatLaporan />
             </ProtectedRoute>
           }
@@ -70,7 +76,7 @@ function App() {
         <Route
           path="/warga/riwayat"
           element={
-            <ProtectedRoute allowedRoles={['warga']}>
+            <ProtectedRoute allowedRoles={["warga"]}>
               <RiwayatLaporan />
             </ProtectedRoute>
           }
@@ -79,7 +85,7 @@ function App() {
         <Route
           path="/warga/riwayat/:id"
           element={
-            <ProtectedRoute allowedRoles={['warga']}>
+            <ProtectedRoute allowedRoles={["warga"]}>
               <DetailLaporan />
             </ProtectedRoute>
           }
@@ -88,7 +94,7 @@ function App() {
         <Route
           path="/warga/profil"
           element={
-            <ProtectedRoute allowedRoles={['warga']}>
+            <ProtectedRoute allowedRoles={["warga"]}>
               <ProfilWarga />
             </ProtectedRoute>
           }
@@ -99,7 +105,7 @@ function App() {
         <Route
           path="/admin/dashboard"
           element={
-            <ProtectedRoute allowedRoles={['admin']}>
+            <ProtectedRoute allowedRoles={["admin"]}>
               <DashboardAdmin />
             </ProtectedRoute>
           }
@@ -108,7 +114,7 @@ function App() {
         <Route
           path="/admin/verifikasi"
           element={
-            <ProtectedRoute allowedRoles={['admin']}>
+            <ProtectedRoute allowedRoles={["admin"]}>
               <VerifikasiLaporan />
             </ProtectedRoute>
           }
@@ -117,7 +123,7 @@ function App() {
         <Route
           path="/admin/penanganan"
           element={
-            <ProtectedRoute allowedRoles={['admin']}>
+            <ProtectedRoute allowedRoles={["admin"]}>
               <DaftarPenanganan />
             </ProtectedRoute>
           }
@@ -126,7 +132,7 @@ function App() {
         <Route
           path="/admin/laporan"
           element={
-            <ProtectedRoute allowedRoles={['admin']}>
+            <ProtectedRoute allowedRoles={["admin"]}>
               <DaftarLaporan />
             </ProtectedRoute>
           }
@@ -135,7 +141,7 @@ function App() {
         <Route
           path="/admin/pengguna"
           element={
-            <ProtectedRoute allowedRoles={['admin']}>
+            <ProtectedRoute allowedRoles={["admin"]}>
               <DaftarPengguna />
             </ProtectedRoute>
           }
@@ -144,7 +150,7 @@ function App() {
         <Route
           path="/admin/laporan/:id"
           element={
-            <ProtectedRoute allowedRoles={['admin']}>
+            <ProtectedRoute allowedRoles={["admin"]}>
               <DetailLaporan />
             </ProtectedRoute>
           }
@@ -155,7 +161,7 @@ function App() {
         <Route
           path="/petugas/dashboard"
           element={
-            <ProtectedRoute allowedRoles={['petugas']}>
+            <ProtectedRoute allowedRoles={["petugas"]}>
               <DashboardPetugas />
             </ProtectedRoute>
           }
@@ -164,7 +170,7 @@ function App() {
         <Route
           path="/petugas/tugas"
           element={
-            <ProtectedRoute allowedRoles={['petugas']}>
+            <ProtectedRoute allowedRoles={["petugas"]}>
               <DaftarTugasPetugas />
             </ProtectedRoute>
           }
@@ -173,7 +179,7 @@ function App() {
         <Route
           path="/petugas/tugas-selesai"
           element={
-            <ProtectedRoute allowedRoles={['petugas']}>
+            <ProtectedRoute allowedRoles={["petugas"]}>
               <TugasSelesaiPetugas />
             </ProtectedRoute>
           }
@@ -182,7 +188,7 @@ function App() {
         <Route
           path="/petugas/profil"
           element={
-            <ProtectedRoute allowedRoles={['petugas']}>
+            <ProtectedRoute allowedRoles={["petugas"]}>
               <ProfilPetugas />
             </ProtectedRoute>
           }
@@ -191,7 +197,7 @@ function App() {
         <Route
           path="/petugas/laporan/:id"
           element={
-            <ProtectedRoute allowedRoles={['petugas']}>
+            <ProtectedRoute allowedRoles={["petugas"]}>
               <DetailLaporan />
             </ProtectedRoute>
           }
@@ -205,7 +211,7 @@ function App() {
         />
       </Routes>
     </BrowserRouter>
-  )
+  );
 }
 
-export default App
+export default App;

@@ -1,12 +1,12 @@
-
 import {
   useEffect,
   useState,
   type ChangeEvent,
   type FormEvent,
-} from 'react'
-import { loginUser, registerUser, saveSession } from '../../services/auth'
-import { Link, useNavigate } from 'react-router-dom'
+} from "react";
+import { loginUser, registerUser, saveSession } from "../../services/auth";
+import { Link, useNavigate } from "react-router-dom";
+import GoogleAuthButton from "../../components/GoogleAuthButton";
 import {
   Leaf,
   Eye,
@@ -23,229 +23,232 @@ import {
   Camera,
   CheckCircle2,
   X,
-} from 'lucide-react'
-import './AuthPage.css'
-import './AuthConfirmation.css'
+} from "lucide-react";
+import "./AuthPage.css";
+import "./AuthConfirmation.css";
 
 interface AuthPageProps {
-  mode: 'login' | 'register'
+  mode: "login" | "register";
 }
 
 function getLocalDateString() {
-  const now = new Date()
-  const year = now.getFullYear()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const day = String(now.getDate()).padStart(2, '0')
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
 
-  return `${year}-${month}-${day}`
+  return `${year}-${month}-${day}`;
 }
 
 function formatBirthDate(value: string) {
-  if (!value) return '-'
+  if (!value) return "-";
 
-  const [year, month, day] = value.split('-')
-  return `${day}/${month}/${year}`
+  const [year, month, day] = value.split("-");
+  return `${day}/${month}/${year}`;
 }
 
 function AuthPage({ mode }: AuthPageProps) {
-  const isRegister = mode === 'register'
-  const navigate = useNavigate()
+  const isRegister = mode === "register";
+  const navigate = useNavigate();
 
-  const [showPassword, setShowPassword] = useState(false)
-  const [showConfirmation, setShowConfirmation] = useState(false)
-  const [showSuccess, setShowSuccess] = useState(false)
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmation, setShowConfirmation] = useState(false);
+  const [showSuccess, setShowSuccess] = useState(false);
 
-  const [selectedPhoto, setSelectedPhoto] = useState<File | null>(null)
-  const [photoPreview, setPhotoPreview] = useState('')
+  const [selectedPhoto, setSelectedPhoto] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState("");
 
   const [form, setForm] = useState({
-    name: '',
-    email: '',
-    phone_number: '',
-    address: '',
-    place_of_birth: '',
-    date_of_birth: '',
-    password: '',
-    confirmPassword: '',
-  })
+    name: "",
+    email: "",
+    phone_number: "",
+    address: "",
+    place_of_birth: "",
+    date_of_birth: "",
+    password: "",
+    confirmPassword: "",
+  });
 
-  const [message, setMessage] = useState('')
+  const [message, setMessage] = useState("");
   const [messageType, setMessageType] =
-    useState<'error' | 'success' | ''>('')
-  const [isLoading, setIsLoading] = useState(false)
+    useState<"error" | "success" | "">("");
+  const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
-    if (!photoPreview) return
+    if (!photoPreview) return;
 
     return () => {
-      URL.revokeObjectURL(photoPreview)
-    }
-  }, [photoPreview])
+      URL.revokeObjectURL(photoPreview);
+    };
+  }, [photoPreview]);
 
   const handleChange = (
     event: ChangeEvent<HTMLInputElement>,
   ) => {
-    const { name, value } = event.target
+    const { name, value } = event.target;
 
     setForm((previous) => ({
       ...previous,
       [name]: value,
-    }))
+    }));
 
-    setMessage('')
-    setMessageType('')
-  }
+    setMessage("");
+    setMessageType("");
+  };
 
   const handlePhotoChange = (
     event: ChangeEvent<HTMLInputElement>,
   ) => {
-    const file = event.target.files?.[0]
+    const file = event.target.files?.[0];
 
-    if (!file) return
+    if (!file) return;
 
-    if (!['image/jpeg', 'image/png'].includes(file.type)) {
-      setMessage('Foto profil harus berformat JPG atau PNG.')
-      setMessageType('error')
-      event.target.value = ''
-      return
+    if (!["image/jpeg", "image/png"].includes(file.type)) {
+      setMessage("Foto profil harus berformat JPG atau PNG.");
+      setMessageType("error");
+      event.target.value = "";
+      return;
     }
 
     if (file.size > 5 * 1024 * 1024) {
-      setMessage('Ukuran foto profil maksimal 5 MB.')
-      setMessageType('error')
-      event.target.value = ''
-      return
+      setMessage("Ukuran foto profil maksimal 5 MB.");
+      setMessageType("error");
+      event.target.value = "";
+      return;
     }
 
-    setSelectedPhoto(file)
-    setPhotoPreview(URL.createObjectURL(file))
-    setMessage('')
-    setMessageType('')
-  }
+    setSelectedPhoto(file);
+    setPhotoPreview(URL.createObjectURL(file));
+    setMessage("");
+    setMessageType("");
+  };
 
   const validateRegistration = () => {
-    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
     if (form.name.trim().length < 2) {
-      throw new Error('Nama lengkap minimal 2 karakter.')
+      throw new Error("Nama lengkap minimal 2 karakter.");
     }
 
     if (!emailPattern.test(form.email.trim())) {
-      throw new Error('Format email belum benar.')
+      throw new Error("Format email belum benar.");
     }
 
     if (form.phone_number.trim().length < 8) {
-      throw new Error('Nomor handphone minimal 8 karakter.')
+      throw new Error("Nomor handphone minimal 8 karakter.");
     }
 
     if (form.address.trim().length < 5) {
-      throw new Error('Alamat lengkap wajib diisi.')
+      throw new Error("Alamat lengkap wajib diisi.");
     }
 
     if (form.place_of_birth.trim().length < 2) {
-      throw new Error('Tempat lahir wajib diisi.')
+      throw new Error("Tempat lahir wajib diisi.");
     }
 
     if (!form.date_of_birth) {
-      throw new Error('Tanggal lahir wajib diisi.')
+      throw new Error("Tanggal lahir wajib diisi.");
     }
 
     if (form.date_of_birth > getLocalDateString()) {
-      throw new Error('Tanggal lahir tidak boleh di masa depan.')
+      throw new Error("Tanggal lahir tidak boleh di masa depan.");
     }
 
     if (form.password.length < 8) {
-      throw new Error('Password minimal harus 8 karakter.')
+      throw new Error("Password minimal harus 8 karakter.");
     }
 
     if (form.password !== form.confirmPassword) {
-      throw new Error('Konfirmasi password tidak cocok.')
+      throw new Error("Konfirmasi password tidak cocok.");
     }
 
     if (!selectedPhoto) {
-      throw new Error('Foto profil wajib dipilih.')
+      throw new Error("Foto profil wajib dipilih.");
     }
-  }
+  };
 
   const handleSubmit = async (
     event: FormEvent<HTMLFormElement>,
   ) => {
-    event.preventDefault()
+    event.preventDefault();
 
-    setMessage('')
-    setMessageType('')
+    setMessage("");
+    setMessageType("");
 
     if (isRegister) {
       try {
-        validateRegistration()
-        setShowConfirmation(true)
+        validateRegistration();
+        setShowConfirmation(true);
       } catch (error) {
         setMessage(
           error instanceof Error
             ? error.message
-            : 'Periksa kembali data pendaftaran.'
-        )
-        setMessageType('error')
+            : "Periksa kembali data pendaftaran."
+        );
+        setMessageType("error");
       }
 
-      return
+      return;
     }
 
-    setIsLoading(true)
+    setIsLoading(true);
 
     try {
       if (form.password.length < 8) {
-        throw new Error('Password minimal harus 8 karakter.')
+        throw new Error("Password minimal harus 8 karakter.");
       }
 
       const result = await loginUser({
         email: form.email.trim(),
         password: form.password,
-      })
+      });
 
       if (!result.data?.token || !result.data?.user) {
-        throw new Error('Respons login dari server tidak lengkap.')
+        throw new Error("Respons login dari server tidak lengkap.");
       }
 
-      saveSession(result.data.token, result.data.user)
+      saveSession(result.data.token, result.data.user);
 
-      const role = result.data.user.role?.trim().toLowerCase()
+      const role = result.data.user.role?.trim().toLowerCase();
 
       switch (role) {
-        case 'warga':
-          navigate('/warga/dashboard', { replace: true })
-          break
-        case 'admin':
-          navigate('/admin/dashboard', { replace: true })
-          break
-        case 'petugas':
-          navigate('/petugas/dashboard', { replace: true })
-          break
+        case "warga":
+          navigate("/warga/dashboard", { replace: true });
+          break;
+
+        case "admin":
+          navigate("/admin/dashboard", { replace: true });
+          break;
+
+        case "petugas":
+          navigate("/petugas/dashboard", { replace: true });
+          break;
+
         default:
-          throw new Error('Role akun tidak dikenali.')
+          throw new Error("Role akun tidak dikenali.");
       }
     } catch (error) {
       setMessage(
         error instanceof Error
           ? error.message
-          : 'Tidak dapat terhubung ke server.',
-      )
-      setMessageType('error')
+          : "Tidak dapat terhubung ke server.",
+      );
+      setMessageType("error");
     } finally {
-      setIsLoading(false)
+      setIsLoading(false);
     }
-  }
+  };
 
   const confirmRegistration = async () => {
     if (!selectedPhoto) {
-      setMessage('Foto profil wajib dipilih.')
-      setMessageType('error')
-      return
+      setMessage("Foto profil wajib dipilih.");
+      setMessageType("error");
+      return;
     }
 
-    setIsLoading(true)
-    setMessage('')
-    setMessageType('')
+    setIsLoading(true);
+    setMessage("");
+    setMessageType("");
 
     try {
       const result = await registerUser({
@@ -257,34 +260,34 @@ function AuthPage({ mode }: AuthPageProps) {
         date_of_birth: form.date_of_birth,
         password: form.password,
         photo: selectedPhoto,
-      })
+      });
 
       if (!result.success) {
-        throw new Error(result.message || 'Registrasi gagal.')
+        throw new Error(result.message || "Registrasi gagal.");
       }
 
-      setShowConfirmation(false)
-      setShowSuccess(true)
+      setShowConfirmation(false);
+      setShowSuccess(true);
     } catch (error) {
       setMessage(
         error instanceof Error
           ? error.message
-          : 'Tidak dapat menyelesaikan registrasi.',
-      )
-      setMessageType('error')
+          : "Tidak dapat menyelesaikan registrasi.",
+      );
+      setMessageType("error");
     } finally {
-      setIsLoading(false)
+      setIsLoading(false);
     }
-  }
+  };
 
   const returnToHome = () => {
-    navigate('/', {
+    navigate("/", {
       replace: true,
       state: {
         registrationSuccess: true,
       },
-    })
-  }
+    });
+  };
 
   return (
     <main className="auth-page">
@@ -345,18 +348,18 @@ function AuthPage({ mode }: AuthPageProps) {
           <div className="auth-heading">
             <span className="auth-section-label">
               {isRegister
-                ? 'BUAT AKUN BARU'
-                : 'SELAMAT DATANG KEMBALI'}
+                ? "BUAT AKUN BARU"
+                : "SELAMAT DATANG KEMBALI"}
             </span>
 
             <h2>
-              {isRegister ? 'Daftar akun' : 'Masuk ke CivicMind'}
+              {isRegister ? "Daftar akun" : "Masuk ke CivicMind"}
             </h2>
 
             <p>
               {isRegister
-                ? 'Lengkapi data diri dan foto profil untuk membuat akun.'
-                : 'Masuk untuk melihat laporan dan aktivitas lingkunganmu.'}
+                ? "Lengkapi data diri dan foto profil untuk membuat akun."
+                : "Masuk untuk melihat laporan dan aktivitas lingkunganmu."}
             </p>
           </div>
 
@@ -519,12 +522,12 @@ function AuthPage({ mode }: AuthPageProps) {
                 <input
                   id="password"
                   name="password"
-                  type={showPassword ? 'text' : 'password'}
+                  type={showPassword ? "text" : "password"}
                   placeholder="Minimal 8 karakter"
                   value={form.password}
                   onChange={handleChange}
                   autoComplete={
-                    isRegister ? 'new-password' : 'current-password'
+                    isRegister ? "new-password" : "current-password"
                   }
                   required
                 />
@@ -535,8 +538,8 @@ function AuthPage({ mode }: AuthPageProps) {
                   onClick={() => setShowPassword(previous => !previous)}
                   aria-label={
                     showPassword
-                      ? 'Sembunyikan password'
-                      : 'Tampilkan password'
+                      ? "Sembunyikan password"
+                      : "Tampilkan password"
                   }
                 >
                   {showPassword
@@ -556,7 +559,7 @@ function AuthPage({ mode }: AuthPageProps) {
                   <input
                     id="confirmPassword"
                     name="confirmPassword"
-                    type={showPassword ? 'text' : 'password'}
+                    type={showPassword ? "text" : "password"}
                     placeholder="Ulangi password"
                     value={form.confirmPassword}
                     onChange={handleChange}
@@ -582,22 +585,27 @@ function AuthPage({ mode }: AuthPageProps) {
               disabled={isLoading}
             >
               {isLoading
-                ? 'Memproses...'
+                ? "Memproses..."
                 : isRegister
-                  ? 'Buat Akun'
-                  : 'Masuk'}
+                  ? "Buat Akun"
+                  : "Masuk"}
             </button>
           </form>
+
+          {/* Tombol autentikasi Google */}
+          <GoogleAuthButton
+            mode={isRegister ? "register" : "login"}
+          />
 
           <div className="auth-switch">
             {isRegister ? (
               <>
-                Sudah punya akun?{' '}
+                Sudah punya akun?{" "}
                 <Link to="/login">Masuk di sini</Link>
               </>
             ) : (
               <>
-                Belum punya akun?{' '}
+                Belum punya akun?{" "}
                 <Link to="/register">Daftar sekarang</Link>
               </>
             )}
@@ -658,19 +666,19 @@ function AuthPage({ mode }: AuthPageProps) {
             <div className="auth-confirm-details">
               <div>
                 <span>Nama lengkap</span>
-                <strong>{form.name || '-'}</strong>
+                <strong>{form.name || "-"}</strong>
               </div>
               <div>
                 <span>Nomor handphone</span>
-                <strong>{form.phone_number || '-'}</strong>
+                <strong>{form.phone_number || "-"}</strong>
               </div>
               <div>
                 <span>Alamat lengkap</span>
-                <strong>{form.address || '-'}</strong>
+                <strong>{form.address || "-"}</strong>
               </div>
               <div>
                 <span>Tempat lahir</span>
-                <strong>{form.place_of_birth || '-'}</strong>
+                <strong>{form.place_of_birth || "-"}</strong>
               </div>
               <div>
                 <span>Tanggal lahir</span>
@@ -678,7 +686,7 @@ function AuthPage({ mode }: AuthPageProps) {
               </div>
               <div>
                 <span>Alamat email</span>
-                <strong>{form.email || '-'}</strong>
+                <strong>{form.email || "-"}</strong>
               </div>
               <div>
                 <span>Password</span>
@@ -701,8 +709,8 @@ function AuthPage({ mode }: AuthPageProps) {
                 className="auth-confirm-edit"
                 disabled={isLoading}
                 onClick={() => {
-                  setShowConfirmation(false)
-                  setMessage('')
+                  setShowConfirmation(false);
+                  setMessage("");
                 }}
               >
                 Periksa kembali
@@ -715,8 +723,8 @@ function AuthPage({ mode }: AuthPageProps) {
                 onClick={confirmRegistration}
               >
                 {isLoading
-                  ? 'Menyimpan...'
-                  : 'Ya, data sudah benar'}
+                  ? "Menyimpan..."
+                  : "Ya, data sudah benar"}
               </button>
             </div>
           </section>
@@ -760,7 +768,7 @@ function AuthPage({ mode }: AuthPageProps) {
         </div>
       )}
     </main>
-  )
+  );
 }
 
-export default AuthPage
+export default AuthPage;
